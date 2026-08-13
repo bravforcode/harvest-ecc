@@ -37,7 +37,7 @@
 
 ### Task 2: Shared UI state and deterministic contract
 
-**Files:** Modify `assets/app.js` shared helpers/model/sharing/LiveData; append additive rules to `assets/styles.css`; create `tests/ui-contract.test.js`.
+**Files:** Modify `assets/app.js` shared helpers/model/sharing/LiveData; modify `api/line-webhook.js` for engine parity; append additive rules to `assets/styles.css`; create `tests/ui-contract.test.js`.
 
 **Interfaces produced:**
 
@@ -71,7 +71,7 @@ assert.equal(context.recommend({ momSt: 'down', supSt: 'peak', harvSt: 'no', wxS
 - [ ] Add failing contract tests and verify the missing behavior.
 - [ ] Implement the minimal helper/CSS.
 - [ ] Implement model-week/weight/seed parity and LiveData timeout/provenance handling.
-- [ ] Run `node --test tests/ui-contract.test.js tests/prices.test.js tests/line-bot.test.js`, `node --check assets/app.js`, and `git diff --check`.
+- [ ] Run `node --test tests/ui-contract.test.js tests/prices.test.js tests/line-bot.test.js`, `node --check assets/app.js`, `node --check api/line-webhook.js`, and `git diff --check`.
 - [ ] Commit `feat(ui): add truthful shared interaction state contract`.
 
 ---
