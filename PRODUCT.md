@@ -3,8 +3,9 @@
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
+web
 
-web — mobile-first PWA (static site, service worker + manifest, runs offline; no runtime dependencies; optional Vercel serverless `/api` for live prices + LINE webhook).
+mobile-first PWA (static site, service worker + manifest, runs offline; no runtime dependencies; optional Vercel serverless `/api` for live prices + LINE webhook).
 
 ## Users
 
