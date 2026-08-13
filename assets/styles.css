@@ -692,3 +692,23 @@
   color:var(--leaf); background:var(--leaf-tint);
   border-radius:8px; padding:5px 9px; display:inline-block;
 }
+
+/* ---------- SHARED UI STATE CONTRACT (additive) ---------- */
+@keyframes uiBusySpin{to{transform:rotate(360deg);}}
+[data-ui-state="busy"]{position:relative;cursor:wait;}
+[data-ui-state="busy"]::after{
+  content:"";position:absolute;right:10px;top:50%;width:14px;height:14px;
+  margin-top:-7px;border:2px solid currentColor;border-top-color:transparent;
+  border-radius:50%;pointer-events:none;animation:uiBusySpin .8s linear infinite;
+}
+[data-ui-state="success"]{outline:2px solid var(--leaf);outline-offset:2px;}
+[data-ui-state="error"]{outline:2px solid var(--clay);outline-offset:2px;}
+button:disabled{cursor:not-allowed;opacity:.62;}
+button:not(:disabled):active{transform:translateY(1px);}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{
+  outline:3px solid var(--gold);outline-offset:2px;
+}
+button:not(.rep-del):not(.watch-chip button){min-height:44px;}
+@media (prefers-reduced-motion: reduce){
+  [data-ui-state="busy"]::after{animation:none;}
+}

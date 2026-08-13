@@ -1,0 +1,365 @@
+/* Harvest Trend · shared UI/state contract tests (node built-ins only) */
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const appSource = fs.readFileSync(__dirname + '/../assets/app.js', 'utf8');
+
+function makeClassList(owner) {
+  const names = new Set();
+  return {
+    add(...values) { values.forEach(value => names.add(value)); owner.className = [...names].join(' '); },
+    remove(...values) { values.forEach(value => names.delete(value)); owner.className = [...names].join(' '); },
+    contains(value) { return names.has(value); },
+    toggle(value, force) {
+      const on = force === undefined ? !names.has(value) : force;
+      if (on) names.add(value); else names.delete(value);
+      owner.className = [...names].join(' ');
+      return on;
+    }
+  };
+}
+
+function makeElement(tag = 'div', className = '') {
+  const attrs = Object.create(null);
+  const element = {
+    tagName: tag.toUpperCase(),
+    nodeName: tag.toUpperCase(),
+    className,
+    dataset: Object.create(null),
+    style: {},
+    disabled: false,
+    hidden: false,
+    textContent: '',
+    innerHTML: '',
+    children: [],
+    parentElement: null,
+    classList: null,
+    setAttribute(name, value) {
+      attrs[name] = String(value);
+      if (name === 'id') this.id = String(value);
+      if (name === 'class') {
+        this.className = String(value);
+        this.classList = makeClassList(this);
+        String(value).split(/\s+/).filter(Boolean).forEach(v => this.classList.add(v));
+      }
+    },
+    getAttribute(name) { return Object.prototype.hasOwnProperty.call(attrs, name) ? attrs[name] : null; },
+    removeAttribute(name) { delete attrs[name]; },
+    appendChild(child) {
+      child.parentElement = this;
+      this.children.push(child);
+      return child;
+    },
+    insertAdjacentElement(_position, child) { return this.parentElement ? this.parentElement.appendChild(child) : child; },
+    remove() {
+      this.removed = true;
+      if (this.parentElement) {
+        this.parentElement.children = this.parentElement.children.filter(child => child !== this);
+      }
+    },
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    },
+    querySelectorAll(selector) {
+      const wanted = selector.split(',').map(s => s.trim());
+      return this.children.filter(child => wanted.some(s => matches(child, s)));
+    },
+    closest(selector) {
+      const wanted = selector.split(',').map(s => s.trim());
+      let node = this;
+      while (node) {
+        if (wanted.some(s => matches(node, s))) return node;
+        node = node.parentElement;
+      }
+      return null;
+    },
+    scrollIntoView(options) { this.scrollOptions = options; }
+  };
+  element.classList = makeClassList(element);
+  className.split(/\s+/).filter(Boolean).forEach(v => element.classList.add(v));
+  return element;
+}
+
+function matches(element, selector) {
+  if (!element) return false;
+  if (selector === '*') return true;
+  if (selector.startsWith('#')) return element.id === selector.slice(1);
+  if (selector.startsWith('.')) return element.className.split(/\s+/).includes(selector.slice(1));
+  if (selector === '[data-live-badge]') return element.dataset.liveBadge !== undefined;
+  if (selector === '[data-i18n="mockNote"]') return element.dataset.i18n === 'mockNote';
+  return element.tagName.toLowerCase() === selector.toLowerCase();
+}
+
+function makeDocument() {
+  const nodes = [];
+  const byId = new Map();
+  const document = {
+    nodes,
+    byId,
+    hidden: false,
+    documentElement: { lang: '', style: {} },
+    body: { firstElementChild: null },
+    addEventListener() {},
+    createElement(tag) { return makeElement(tag); },
+    getElementById(id) { return byId.get(id) || null; },
+    querySelector(selector) {
+      return this.querySelectorAll(selector)[0] || null;
+    },
+    querySelectorAll(selector) {
+      const wanted = selector.split(',').map(s => s.trim());
+      const all = [];
+      const visit = node => {
+        all.push(node);
+        node.children.forEach(visit);
+      };
+      nodes.forEach(visit);
+      return all.filter(node => wanted.some(s => matches(node, s)));
+    }
+  };
+  document.register = (node, id) => {
+    nodes.push(node);
+    if (id || node.id) byId.set(id || node.id, node);
+    return node;
+  };
+  return document;
+}
+
+function makeStorage() {
+  const values = new Map();
+  return {
+    fail: false,
+    getItem(key) { return values.has(key) ? values.get(key) : null; },
+    setItem(key, value) {
+      if (this.fail) throw new Error('storage unavailable');
+      values.set(key, String(value));
+    },
+    removeItem(key) { values.delete(key); },
+    values
+  };
+}
+
+function loadApp() {
+  const document = makeDocument();
+  const localStorage = makeStorage();
+  const media = { reduced: false };
+  const window = {
+    matchMedia() { return { matches: media.reduced }; },
+    addEventListener() {},
+    open() {}
+  };
+  const context = vm.createContext({
+    console,
+    Date,
+    Error,
+    JSON,
+    Math,
+    Promise,
+    Set,
+    Map,
+    WeakMap,
+    Object,
+    Array,
+    Number,
+    String,
+    RegExp,
+    parseInt,
+    parseFloat,
+    isNaN,
+    document,
+    localStorage,
+    navigator: {},
+    location: { protocol: 'http:', pathname: '/' },
+    window,
+    setTimeout,
+    clearTimeout,
+    setInterval() { return 1; },
+    clearInterval,
+    fetch: async () => { throw new Error('fetch not stubbed'); },
+    AbortController
+  });
+  vm.runInContext(appSource, context, { filename: 'assets/app.js' });
+  return { context, document, localStorage, media, window };
+}
+
+const loaded = loadApp();
+const { context, document, localStorage, media } = loaded;
+const storeApi = vm.runInContext('store', context);
+const liveData = vm.runInContext('LiveData', context);
+
+// Keep refresh tests focused on LiveData state; source-chip coverage exercises the real badge below.
+vm.runInContext('updateLiveBadge = function() {};', context);
+
+function setFetch(handler) {
+  context.fetch = handler;
+}
+
+function resetLiveData() {
+  liveData.map = {};
+  liveData.updated = null;
+  liveData.ok = false;
+  liveData._fails = 0;
+  liveData._fns = [];
+}
+
+test('UI.setButtonState is presentation-only and restores disabled state', () => {
+  assert.equal(typeof context.UI?.setButtonState, 'function');
+  const button = makeElement('button');
+  button.textContent = 'Keep this label';
+  const before = button.textContent;
+
+  context.UI.setButtonState(button, 'busy');
+  assert.equal(button.dataset.uiState, 'busy');
+  assert.equal(button.disabled, true);
+  assert.equal(button.getAttribute('aria-busy'), 'true');
+  assert.equal(button.textContent, before);
+
+  context.UI.setButtonState(button, 'success');
+  assert.equal(button.dataset.uiState, 'success');
+  assert.equal(button.disabled, false);
+  assert.equal(button.getAttribute('aria-busy'), 'false');
+
+  button.disabled = true;
+  context.UI.setButtonState(button, 'busy');
+  context.UI.setButtonState(button, 'idle');
+  assert.equal(button.disabled, true, 'a pre-disabled button stays disabled after busy');
+  assert.doesNotThrow(() => context.UI.setButtonState(null, 'busy'));
+  assert.doesNotThrow(() => context.UI.setButtonState(makeElement('input'), 'busy'));
+});
+
+test('UI.scrollTo honors reduced motion and starts at the element', () => {
+  assert.equal(typeof context.UI?.scrollTo, 'function');
+  const element = makeElement();
+  media.reduced = true;
+  context.UI.scrollTo(element);
+  assert.equal(element.scrollOptions.behavior, 'auto');
+  assert.equal(element.scrollOptions.block, 'start');
+  media.reduced = false;
+  context.UI.scrollTo(element);
+  assert.equal(element.scrollOptions.behavior, 'smooth');
+  assert.equal(element.scrollOptions.block, 'start');
+  assert.doesNotThrow(() => context.UI.scrollTo(null));
+});
+
+test('currentModelWeek is UTC-stable and constrained to model weeks 1..52', () => {
+  assert.equal(typeof context.currentModelWeek, 'function');
+  const known = new Date('2026-08-14T00:00:00Z');
+  assert.equal(context.currentModelWeek(known), 33);
+  for (const value of [
+    '2026-01-01T00:00:00Z',
+    '2026-12-31T23:59:59Z',
+    '2032-02-29T12:00:00Z'
+  ]) {
+    const week = context.currentModelWeek(new Date(value));
+    assert.ok(Number.isInteger(week) && week >= 1 && week <= 52, value + ' should map to 1..52');
+  }
+});
+
+test('SIGNAL_WEIGHTS is exposed with the visible normalized weights', () => {
+  assert.equal(JSON.stringify(context.window.SIGNAL_WEIGHTS),
+    JSON.stringify({ momentum: 0.4, supply: 0.25, harvest: 0.2, weather: 0.15 }));
+});
+
+test('recommend uses normalized weighted contributions and the existing three verdicts', () => {
+  // Contract thresholds: score <= -0.25 = sell, >= 0.25 = recover, otherwise wait.
+  // Confidence remains four keyed levels at abs(score) >= .75/.50/.25, else confMedLow.
+  const positive = context.recommend({ momSt: 'up', supSt: 'easing', harvSt: 'yes', wxSt: 'dry' });
+  const negative = context.recommend({ momSt: 'down', supSt: 'peak', harvSt: 'no', wxSt: 'wet' });
+  const neutral = context.recommend({ momSt: 'flat', supSt: 'normal', harvSt: 'all', wxSt: 'normal' });
+  const momentumOnly = context.recommend({ momSt: 'up', supSt: 'normal', harvSt: 'all', wxSt: 'normal' });
+
+  assert.equal(positive.score, 1);
+  assert.equal(positive.rec, 'recover');
+  assert.equal(positive.confKey, 'confHigh');
+  assert.equal(negative.score, -1);
+  assert.equal(negative.rec, 'sell');
+  assert.equal(negative.confKey, 'confHigh');
+  assert.equal(neutral.score, 0);
+  assert.equal(neutral.rec, 'wait');
+  assert.equal(neutral.confKey, 'confMedLow');
+  assert.equal(momentumOnly.score, 0.4);
+  assert.equal(momentumOnly.rec, 'recover');
+  assert.equal(momentumOnly.confKey, 'confMed');
+});
+
+test('store.set reports successful and failed localStorage writes', () => {
+  assert.equal(storeApi.set('ui-contract', { value: 1 }), true);
+  assert.equal(JSON.parse(localStorage.getItem('ui-contract')).value, 1);
+  localStorage.fail = true;
+  assert.equal(storeApi.set('ui-contract', { value: 2 }), false);
+});
+
+test('LiveData.refresh preserves server timestamps and truthful map state', async () => {
+  resetLiveData();
+  const serverTime = '2026-08-14T03:04:05.000Z';
+  setFetch(async () => ({
+    ok: true,
+    async json() {
+      return { updated: serverTime, prices: [{ crop: 'durian', prov: 'rayong', price: 150, source: 'official' }] };
+    }
+  }));
+  await liveData.refresh();
+  assert.equal(liveData.updated, serverTime);
+  assert.equal(liveData.ok, true);
+  const previousMap = liveData.map;
+
+  setFetch(async () => { throw new Error('temporary network failure'); });
+  await liveData.refresh();
+  assert.equal(liveData.map, previousMap, 'a failed refresh must not discard a valid snapshot');
+  assert.equal(liveData.ok, false, 'a failed refresh must not keep a live UI badge');
+  assert.equal(liveData.get('durian', 'rayong'), null, 'failed data is not used as a live selection');
+  assert.equal(liveData.updated, serverTime);
+
+  const emptyTime = '2026-08-14T03:14:05.000Z';
+  setFetch(async () => ({ ok: true, async json() { return { updated: emptyTime, prices: [] }; } }));
+  await liveData.refresh();
+  assert.equal(Object.keys(liveData.map).length, 0);
+  assert.equal(liveData.ok, false, 'an explicit empty valid response is not live');
+  assert.equal(liveData.updated, emptyTime);
+});
+
+test('LiveData.refresh passes an AbortController signal with an 8-second timeout', async () => {
+  resetLiveData();
+  const originalSetTimeout = context.setTimeout;
+  const originalClearTimeout = context.clearTimeout;
+  let timeoutMs = null;
+  let signal = null;
+  context.setTimeout = (fn, ms) => { timeoutMs = ms; fn(); return 1; };
+  context.clearTimeout = () => {};
+  setFetch(async (_url, options) => {
+    signal = options.signal;
+    throw new Error('aborted');
+  });
+  try {
+    await liveData.refresh();
+  } finally {
+    context.setTimeout = originalSetTimeout;
+    context.clearTimeout = originalClearTimeout;
+  }
+  assert.equal(timeoutMs, 8000);
+  assert.ok(signal, 'fetch receives an AbortSignal');
+  assert.equal(signal.aborted, true);
+  assert.equal(liveData.ok, false);
+});
+
+test('source chips follow the current contexts and clear when source disappears', () => {
+  document.nodes.length = 0;
+  document.byId.clear();
+  const rec = document.register(makeElement('article', 'rec-card'));
+  const chart = document.register(makeElement('section', 'chart-box'));
+  const now = document.register(makeElement('div', 'now-price'));
+  const nowPrice = now.appendChild(makeElement('span'));
+  nowPrice.id = 'now-price';
+  document.byId.set('now-price', nowPrice);
+
+  vm.runInContext('updateLiveSource("ราคาจริง · official");', context);
+  assert.equal(rec.querySelector('.live-src').textContent, 'ราคาจริง · official');
+  assert.equal(chart.querySelector('.live-src').textContent, 'ราคาจริง · official');
+  assert.equal(now.querySelector('.live-src').textContent, 'ราคาจริง · official');
+
+  vm.runInContext('updateLiveSource(null);', context);
+  assert.equal(document.querySelectorAll('.live-src').length, 0);
+});

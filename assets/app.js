@@ -14,6 +14,49 @@ const state = {
   region:'all', query:'', fontSize:16
 };
 const $ = id => document.getElementById(id);
+const UI = (() => {
+  const previousDisabled = new WeakMap();
+  const states = new Set(['idle','busy','success','error']);
+  function isButton(el){
+    return !!el && typeof el === 'object'
+      && String(el.tagName || el.nodeName || '').toLowerCase() === 'button';
+  }
+  function setStateAttr(button, state){
+    if(button.dataset) button.dataset.uiState = state;
+    if(typeof button.setAttribute === 'function') button.setAttribute('data-ui-state', state);
+  }
+  function setBusyAttr(button, busy){
+    if(typeof button.setAttribute === 'function') button.setAttribute('aria-busy', busy ? 'true' : 'false');
+    else button.ariaBusy = busy ? 'true' : 'false';
+  }
+  return {
+    setButtonState(button, state){
+      if(!isButton(button) || !states.has(state)) return false;
+      setStateAttr(button, state);
+      if(state === 'busy'){
+        if(!previousDisabled.has(button)) previousDisabled.set(button, !!button.disabled);
+        button.disabled = true;
+        setBusyAttr(button, true);
+      }else{
+        if(previousDisabled.has(button)){
+          button.disabled = previousDisabled.get(button);
+          previousDisabled.delete(button);
+        }
+        setBusyAttr(button, false);
+      }
+      return true;
+    },
+    scrollTo(element){
+      if(!element || typeof element.scrollIntoView !== 'function') return;
+      const reduced = typeof window !== 'undefined'
+        && typeof window.matchMedia === 'function'
+        && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      element.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block:'start' });
+    }
+  };
+})();
+if(typeof window !== 'undefined') window.UI = UI;
+if(typeof globalThis !== 'undefined') globalThis.UI = UI;
 function hashStr(s){ let h=0; for(let i=0;i<s.length;i++){ h=(h*31 + s.charCodeAt(i))>>>0; } return h; }
 function rng01(seedKey){
   let h = hashStr(seedKey);
@@ -24,7 +67,7 @@ function rng01(seedKey){
 }
 const store = {
   get(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } },
-  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); return true; }catch(e){ return false; } }
 };
 const WATCH_KEY = 'rtp_watch_v2';
 const REP_KEY = 'rtp_reports_v2';
@@ -39,6 +82,16 @@ function toast(msg){
 function todayInfo(){
   const d = new Date();
   return { m: d.getMonth()+1, date: d };
+}
+function currentModelWeek(date = new Date()){
+  const d = date instanceof Date ? new Date(date.getTime()) : new Date(date);
+  if(Number.isNaN(d.getTime())) return 1;
+  const isoDay = d.getUTCDay() || 7;
+  const thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - isoDay);
+  const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7);
+  return Math.min(52, Math.max(1, week));
 }
 function fmtDate(lang, d){
   try{
@@ -498,7 +551,10 @@ en: {
 };
 /* ---------- ENGINE: series, signals, verdict ---------- */
 const REGION_FACTOR = { north:0.97, ne:0.95, central:1.0, east:1.08, west:1.0, south:1.02 };
-const CUR_WEEK = 32; // mid-August anchor week for the demo clock
+const SIGNAL_WEIGHTS = Object.freeze({ momentum:0.4, supply:0.25, harvest:0.2, weather:0.15 });
+if(typeof window !== 'undefined') window.SIGNAL_WEIGHTS = SIGNAL_WEIGHTS;
+if(typeof globalThis !== 'undefined') globalThis.SIGNAL_WEIGHTS = SIGNAL_WEIGHTS;
+const CUR_WEEK = currentModelWeek();
 function gradeMult(){
   const c = cropById(state.crop);
   return c.grades ? (GRADES[state.grade] || 1) : 1;
@@ -569,15 +625,16 @@ function signals(){
   return { mom: mom, momSt: momSt, supSt: supSt, harvSt: harvSt, peakDist: peakDist, wxSt: wxSt, series: s };
 }
 function recommend(sg){
-  let score = 0;
-  if(sg.momSt === 'down') score -= 2; else if(sg.momSt === 'up') score += 2;
-  if(sg.supSt === 'peak') score -= 1.5; else if(sg.supSt === 'easing') score += 1;
-  if(sg.harvSt === 'no') score -= 0.5; else if(sg.harvSt === 'yes' && sg.supSt !== 'easing') score += 0.5;
-  if(sg.wxSt === 'wet') score -= 0.5; else if(sg.wxSt === 'dry') score += 0.5;
-  let rec = score <= -1.5 ? 'sell' : (score >= 1.5 ? 'recover' : 'wait');
-  let confKey = Math.abs(score) >= 2.5 ? 'confHigh'
-    : Math.abs(score) >= 1.5 ? 'confMedHigh'
-    : Math.abs(score) >= 0.5 ? 'confMed' : 'confMedLow';
+  const sign = (value, negative, positive) => value === negative ? -1 : (value === positive ? 1 : 0);
+  const score = SIGNAL_WEIGHTS.momentum * sign(sg.momSt, 'down', 'up')
+    + SIGNAL_WEIGHTS.supply * sign(sg.supSt, 'peak', 'easing')
+    + SIGNAL_WEIGHTS.harvest * sign(sg.harvSt, 'no', 'yes')
+    + SIGNAL_WEIGHTS.weather * sign(sg.wxSt, 'wet', 'dry');
+  const rec = score <= -0.25 ? 'sell' : (score >= 0.25 ? 'recover' : 'wait');
+  const absScore = Math.abs(score);
+  const confKey = absScore >= 0.75 ? 'confHigh'
+    : absScore >= 0.5 ? 'confMedHigh'
+    : absScore >= 0.25 ? 'confMed' : 'confMedLow';
   return { rec: rec, confKey: confKey, score: score };
 }
 const REC_KEY = { sell:'recSell', wait:'recWait', recover:'recRecover' };
@@ -738,6 +795,7 @@ const LiveData = {
   _fns: [],       // re-render callbacks (registered per page)
   onUpdate(fn){ this._fns.push(fn); },
   get(cropId, provId){
+    if(!this.ok) return null;
     const p = provById(provId);
     if(this.map[cropId + '|' + provId]) return this.map[cropId + '|' + provId];
     if(p && this.map[cropId + '|rg:' + p.rg]) return this.map[cropId + '|rg:' + p.rg];
@@ -751,21 +809,32 @@ const LiveData = {
     return (t.liveRealLabel || 'ราคาจริง · {src}').replace('{src}', r.source) + (r.date ? ' (' + r.date + ')' : '');
   },
   async refresh(){
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 8000);
     try{
-      const res = await fetch('api/prices', { cache: 'no-store' });
+      const res = await fetch('api/prices', { cache: 'no-store', signal: controller.signal });
       if(!res.ok) throw new Error('http ' + res.status);
       const d = await res.json();
       if(!d || !Array.isArray(d.prices)) throw new Error('bad payload');
-      this.map = {};
-      d.prices.forEach(p => { if(p.crop && p.prov && p.price > 0) this.map[p.crop + '|' + p.prov] = p; });
-      this.updated = d.updated || new Date().toISOString();
+      if(d.prices.length === 0){
+        this.map = {};
+        this.ok = false;
+      }else{
+        const nextMap = {};
+        d.prices.forEach(p => { if(p.crop && p.prov && p.price > 0) nextMap[p.crop + '|' + p.prov] = p; });
+        if(!Object.keys(nextMap).length) throw new Error('bad prices');
+        this.map = nextMap;
+        this.ok = true;
+      }
+      if(d.updated !== undefined) this.updated = d.updated;
       this._fails = 0;
-      this.ok = true;
     }catch(e){
-      /* stay "live" through transient failures (page changes, slow cold
-         starts): only drop to the estimate state after 2 consecutive fails */
+      /* preserve the last map for a retry, but never advertise a failed
+         request as live; the renderer will use the seasonal estimate */
       this._fails = (this._fails || 0) + 1;
-      if(this._fails >= 2 || !this.ok) this.ok = false;
+      this.ok = false;
+    }finally{
+      clearTimeout(timeout);
     }
     /* re-render the page first (pages rebuild their own texts), then the badge */
     this._fns.forEach(f => { try{ f(); }catch(e){} });
@@ -791,6 +860,37 @@ const LiveData = {
 function liveTimeStr(){
   const d = new Date();
   return d.toTimeString().slice(0, 8);
+}
+
+function updateLiveSource(src){
+  const contexts = [];
+  const addContext = el => { if(el && !contexts.includes(el)) contexts.push(el); };
+  addContext(document.querySelector('.rec-card'));
+  addContext(document.querySelector('.chart-box'));
+  addContext(document.querySelector('.now-price'));
+  const nowPrice = document.getElementById('now-price');
+  if(nowPrice){
+    addContext(nowPrice.closest && nowPrice.closest('.now-price'));
+    if(!nowPrice.closest || !nowPrice.closest('.now-price')) addContext(nowPrice.parentElement || nowPrice);
+  }
+  document.querySelectorAll('.live-src').forEach(chip => {
+    const owner = (chip.closest && chip.closest('.rec-card, .chart-box, .now-price')) || chip.parentElement;
+    if(!src || !owner || !contexts.includes(owner)){
+      if(typeof chip.remove === 'function') chip.remove();
+      else chip.hidden = true;
+    }
+  });
+  if(!src) return;
+  contexts.forEach(context => {
+    let chip = context.querySelector('.live-src');
+    if(!chip){
+      chip = document.createElement('div');
+      chip.className = 'live-src';
+      context.appendChild(chip);
+    }
+    chip.textContent = src;
+    chip.hidden = false;
+  });
 }
 
 /* live badge + swap the "mock data" notes for the real-data note */
@@ -833,17 +933,7 @@ function updateLiveBadge(){
   el.querySelector('.lb-meta').textContent = meta;
   /* show which official source backs the current crop×province selection */
   const src = LiveData.label(state.crop, state.prov);
-  const price = document.querySelector('.rb-price b, #now-price');
-  if(src && price && price.closest('.rec-card, .chart-box')){
-    let s = price.closest('.rec-card, .chart-box').querySelector('.live-src');
-    if(!s){
-      s = document.createElement('div');
-      s.className = 'live-src';
-      price.closest('.rec-card, .chart-box').appendChild(s);
-    }
-    s.textContent = src;
-    s.hidden = false;
-  }
+  updateLiveSource(src);
   /* chart subtitle: say it is anchored to the real price when live */
   const ps = document.getElementById('price-sub');
   if(ps){
