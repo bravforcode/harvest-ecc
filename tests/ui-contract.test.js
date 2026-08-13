@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const apiInternals = require('../api/line-webhook.js')._internals;
 
 const appSource = fs.readFileSync(__dirname + '/../assets/app.js', 'utf8');
 
@@ -77,6 +78,7 @@ function makeElement(tag = 'div', className = '') {
       }
       return null;
     },
+    getBoundingClientRect() { return { width: 0 }; },
     scrollIntoView(options) { this.scrollOptions = options; }
   };
   element.classList = makeClassList(element);
@@ -189,8 +191,9 @@ const loaded = loadApp();
 const { context, document, localStorage, media } = loaded;
 const storeApi = vm.runInContext('store', context);
 const liveData = vm.runInContext('LiveData', context);
+const actualUpdateLiveBadge = vm.runInContext('updateLiveBadge', context);
 
-// Keep refresh tests focused on LiveData state; source-chip coverage exercises the real badge below.
+// Most refresh tests focus on LiveData state; integration coverage restores the real badge below.
 vm.runInContext('updateLiveBadge = function() {};', context);
 
 function setFetch(handler) {
@@ -209,25 +212,33 @@ test('UI.setButtonState is presentation-only and restores disabled state', () =>
   assert.equal(typeof context.UI?.setButtonState, 'function');
   const button = makeElement('button');
   button.textContent = 'Keep this label';
+  button.style.minWidth = '88px';
+  button.getBoundingClientRect = () => ({ width: 144.5 });
   const before = button.textContent;
 
   context.UI.setButtonState(button, 'busy');
   assert.equal(button.dataset.uiState, 'busy');
   assert.equal(button.disabled, true);
   assert.equal(button.getAttribute('aria-busy'), 'true');
+  assert.equal(button.style.minWidth, '144.5px');
   assert.equal(button.textContent, before);
 
   context.UI.setButtonState(button, 'success');
   assert.equal(button.dataset.uiState, 'success');
   assert.equal(button.disabled, false);
   assert.equal(button.getAttribute('aria-busy'), 'false');
+  assert.equal(button.style.minWidth, '88px');
 
+  button.style.minWidth = '';
   button.disabled = true;
   context.UI.setButtonState(button, 'busy');
-  context.UI.setButtonState(button, 'idle');
+  context.UI.setButtonState(button, 'error');
+  assert.equal(button.dataset.uiState, 'error');
   assert.equal(button.disabled, true, 'a pre-disabled button stays disabled after busy');
+  assert.equal(button.style.minWidth, '');
   assert.doesNotThrow(() => context.UI.setButtonState(null, 'busy'));
   assert.doesNotThrow(() => context.UI.setButtonState(makeElement('input'), 'busy'));
+  assert.doesNotThrow(() => context.UI.setButtonState(makeElement('button'), 'busy'));
 });
 
 test('UI.scrollTo honors reduced motion and starts at the element', () => {
@@ -285,11 +296,56 @@ test('recommend uses normalized weighted contributions and the existing three ve
   assert.equal(momentumOnly.confKey, 'confMed');
 });
 
+test('web and LINE share model week, grade-independent noise, and verdict thresholds', () => {
+  assert.equal(typeof apiInternals.currentModelWeek, 'function');
+  if (typeof apiInternals.currentModelWeek !== 'function') return;
+  const known = new Date('2026-08-14T00:00:00Z');
+  assert.equal(apiInternals.currentModelWeek(known), context.currentModelWeek(known));
+  assert.equal(apiInternals.CUR_WEEK, vm.runInContext('CUR_WEEK', context));
+  assert.equal(JSON.stringify(apiInternals.SIGNAL_WEIGHTS), JSON.stringify(context.window.SIGNAL_WEIGHTS));
+
+  for (const sg of [
+    { momSt: 'up', supSt: 'normal', harvSt: 'all', wxSt: 'normal' },
+    { momSt: 'down', supSt: 'normal', harvSt: 'all', wxSt: 'normal' },
+    { momSt: 'up', supSt: 'easing', harvSt: 'yes', wxSt: 'dry' },
+    { momSt: 'down', supSt: 'peak', harvSt: 'no', wxSt: 'wet' }
+  ]) {
+    const web = context.recommend(sg);
+    const line = apiInternals.recommend(sg);
+    assert.equal(line.rec, web.rec);
+    assert.equal(line.confKey, web.confKey);
+    assert.equal(Object.prototype.hasOwnProperty.call(line, 'score'), false, 'LINE output schema stays unchanged');
+  }
+
+  vm.runInContext('state.grade = "A";', context);
+  const webA = context.priceAt('durian', 'rayong', 17);
+  const lineA = apiInternals.priceAt('durian', 'rayong', 'A', 17);
+  vm.runInContext('state.grade = "B";', context);
+  const webB = context.priceAt('durian', 'rayong', 17);
+  const lineB = apiInternals.priceAt('durian', 'rayong', 'B', 17);
+  assert.ok(Math.abs(webA - lineA) < 1e-12, 'grade A web/API price parity');
+  assert.ok(Math.abs(webB - lineB) < 1e-12, 'grade B web/API price parity');
+  assert.ok(Math.abs((webB / webA) - (lineB / lineA)) < 1e-12, 'noise seed is grade-independent');
+  vm.runInContext('state.grade = "A";', context);
+});
+
 test('store.set reports successful and failed localStorage writes', () => {
   assert.equal(storeApi.set('ui-contract', { value: 1 }), true);
   assert.equal(JSON.parse(localStorage.getItem('ui-contract')).value, 1);
   localStorage.fail = true;
   assert.equal(storeApi.set('ui-contract', { value: 2 }), false);
+});
+
+test('LiveData.label reports the selected source and date only', () => {
+  resetLiveData();
+  liveData.ok = true;
+  liveData.map = {
+    'durian|rayong': {
+      crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14'
+    }
+  };
+  assert.equal(liveData.label('durian', 'rayong'), 'ราคาจริง · official (2026-08-14)');
+  assert.equal(liveData.label('rubber', 'rayong'), null);
 });
 
 test('LiveData.refresh preserves server timestamps and truthful map state', async () => {
@@ -345,7 +401,7 @@ test('LiveData.refresh passes an AbortController signal with an 8-second timeout
   assert.equal(liveData.ok, false);
 });
 
-test('source chips follow the current contexts and clear when source disappears', () => {
+test('refresh and updateLiveBadge use per-selection provenance and source chips', async () => {
   document.nodes.length = 0;
   document.byId.clear();
   const rec = document.register(makeElement('article', 'rec-card'));
@@ -354,12 +410,41 @@ test('source chips follow the current contexts and clear when source disappears'
   const nowPrice = now.appendChild(makeElement('span'));
   nowPrice.id = 'now-price';
   document.byId.set('now-price', nowPrice);
+  const badge = document.register(makeElement('div'));
+  badge.dataset.liveBadge = '';
+  const badgeTitle = makeElement('span');
+  const badgeMeta = makeElement('span');
+  badge.querySelector = selector => selector === '.lb-title' ? badgeTitle : (selector === '.lb-meta' ? badgeMeta : null);
+  context.__actualUpdateLiveBadge = actualUpdateLiveBadge;
+  vm.runInContext('state.crop = "durian"; state.prov = "rayong"; state.lang = "th"; updateLiveBadge = __actualUpdateLiveBadge;', context);
 
-  vm.runInContext('updateLiveSource("ราคาจริง · official");', context);
-  assert.equal(rec.querySelector('.live-src').textContent, 'ราคาจริง · official');
-  assert.equal(chart.querySelector('.live-src').textContent, 'ราคาจริง · official');
-  assert.equal(now.querySelector('.live-src').textContent, 'ราคาจริง · official');
+  resetLiveData();
+  setFetch(async () => ({
+    ok: true,
+    async json() {
+      return { updated: '2026-08-14T03:04:05.000Z', prices: [{ crop: 'rubber', prov: 'rayong', price: 70, source: 'other' }] };
+    }
+  }));
+  await liveData.refresh();
+  assert.match(badge.className, /off/);
+  assert.equal(document.querySelectorAll('.live-src').length, 0, 'other selection cannot mark current selection live');
 
-  vm.runInContext('updateLiveSource(null);', context);
-  assert.equal(document.querySelectorAll('.live-src').length, 0);
+  setFetch(async () => ({
+    ok: true,
+    async json() {
+      return { updated: '2026-08-14T03:14:05.000Z', prices: [{ crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14' }] };
+    }
+  }));
+  await liveData.refresh();
+  assert.match(badge.className, /on/);
+  assert.equal(document.querySelectorAll('.live-src').length, 3);
+  assert.match(rec.querySelector('.live-src').textContent, /official/);
+  assert.match(chart.querySelector('.live-src').textContent, /official/);
+  assert.match(now.querySelector('.live-src').textContent, /official/);
+
+  setFetch(async () => ({ ok: true, async json() { return { updated: '2026-08-14T03:24:05.000Z', prices: [] }; } }));
+  await liveData.refresh();
+  assert.match(badge.className, /off/);
+  assert.equal(document.querySelectorAll('.live-src').length, 0, 'empty selected data removes stale source chips');
+  vm.runInContext('updateLiveBadge = function() {};', context);
 });

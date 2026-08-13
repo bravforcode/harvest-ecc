@@ -15,7 +15,7 @@ const state = {
 };
 const $ = id => document.getElementById(id);
 const UI = (() => {
-  const previousDisabled = new WeakMap();
+  const previousState = new WeakMap();
   const states = new Set(['idle','busy','success','error']);
   function isButton(el){
     return !!el && typeof el === 'object'
@@ -29,18 +29,46 @@ const UI = (() => {
     if(typeof button.setAttribute === 'function') button.setAttribute('aria-busy', busy ? 'true' : 'false');
     else button.ariaBusy = busy ? 'true' : 'false';
   }
+  function captureWidth(button){
+    let width = null;
+    try{
+      const rect = typeof button.getBoundingClientRect === 'function'
+        ? button.getBoundingClientRect() : null;
+      if(rect && Number.isFinite(rect.width) && rect.width > 0) width = rect.width;
+    }catch(e){}
+    return width;
+  }
+  function restoreMinWidth(button, prior){
+    if(!button.style) return;
+    if(prior.minWidth !== undefined){
+      button.style.minWidth = prior.minWidth;
+      return;
+    }
+    if(typeof button.style.removeProperty === 'function') button.style.removeProperty('min-width');
+    else{
+      try{ delete button.style.minWidth; }catch(e){ button.style.minWidth = ''; }
+    }
+  }
   return {
     setButtonState(button, state){
       if(!isButton(button) || !states.has(state)) return false;
       setStateAttr(button, state);
       if(state === 'busy'){
-        if(!previousDisabled.has(button)) previousDisabled.set(button, !!button.disabled);
+        if(!previousState.has(button)){
+          const style = button.style;
+          const priorMinWidth = style && style.minWidth !== undefined ? style.minWidth : undefined;
+          const width = captureWidth(button);
+          previousState.set(button, { disabled:!!button.disabled, minWidth:priorMinWidth });
+          if(width !== null && style) style.minWidth = width + 'px';
+        }
         button.disabled = true;
         setBusyAttr(button, true);
       }else{
-        if(previousDisabled.has(button)){
-          button.disabled = previousDisabled.get(button);
-          previousDisabled.delete(button);
+        if(previousState.has(button)){
+          const prior = previousState.get(button);
+          button.disabled = prior.disabled;
+          restoreMinWidth(button, prior);
+          previousState.delete(button);
         }
         setBusyAttr(button, false);
       }
@@ -896,7 +924,8 @@ function updateLiveSource(src){
 /* live badge + swap the "mock data" notes for the real-data note */
 function updateLiveBadge(){
   const t = T[state.lang];
-  const live = LiveData.ok;
+  const selectedLive = LiveData.get(state.crop, state.prov);
+  const live = !!selectedLive;
   const fileMode = location.protocol === 'file:';
   document.querySelectorAll('[data-i18n="mockNote"]').forEach(n => {
     if(live) n.textContent = t.liveNote;
@@ -932,7 +961,7 @@ function updateLiveBadge(){
   }
   el.querySelector('.lb-meta').textContent = meta;
   /* show which official source backs the current crop×province selection */
-  const src = LiveData.label(state.crop, state.prov);
+  const src = selectedLive ? LiveData.label(state.crop, state.prov) : null;
   updateLiveSource(src);
   /* chart subtitle: say it is anchored to the real price when live */
   const ps = document.getElementById('price-sub');

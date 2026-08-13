@@ -15,7 +15,18 @@ const { fetchPrices } = require('./prices.js');
 /* ================= DATA (mirror of assets/app.js) ================= */
 const REGION_FACTOR = { north: 0.97, ne: 0.95, central: 1.0, east: 1.08, west: 1.0, south: 1.02 };
 const GRADES = { A: 1.15, B: 1.0, C: 0.85, D: 0.7 };
-const CUR_WEEK = 32; // mid-August anchor week of the demo clock (matches web app)
+const SIGNAL_WEIGHTS = Object.freeze({ momentum:0.4, supply:0.25, harvest:0.2, weather:0.15 });
+function currentModelWeek(date = new Date()){
+  const d = date instanceof Date ? new Date(date.getTime()) : new Date(date);
+  if (Number.isNaN(d.getTime())) return 1;
+  const isoDay = d.getUTCDay() || 7;
+  const thursday = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  thursday.setUTCDate(thursday.getUTCDate() + 4 - isoDay);
+  const yearStart = new Date(Date.UTC(thursday.getUTCFullYear(), 0, 1));
+  const week = Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7);
+  return Math.min(52, Math.max(1, week));
+}
+const CUR_WEEK = currentModelWeek();
 
 const PROVINCES = [
   {id:'chiangmai',th:'เชียงใหม่',en:'Chiang Mai',rg:'north'},{id:'chiangrai',th:'เชียงราย',en:'Chiang Rai',rg:'north'},
@@ -142,7 +153,7 @@ function priceAt(cropId, provId, grade, weekOfYear){
   const m = Math.min(12, Math.max(1, Math.floor((w - 1) / 4.33) + 1));
   const c = cropById(cropId), p = provById(provId);
   const gm = c.grades ? (GRADES[grade] || 1) : 1;
-  const r = rng01(cropId + ':' + provId + ':' + grade);
+  const r = rng01(cropId + ':' + provId);
   const n = 0.05 * Math.sin(w * 0.9 + r() * 6.28) + 0.035 * Math.sin(w * 2.3 + r() * 6.28);
   return c.base * gm * c.season[m - 1] * (REGION_FACTOR[p.rg] || 1) * (1 + n);
 }
@@ -182,13 +193,16 @@ function signals(cropId, provId, grade){
   return { mom, momSt, supSt, harvSt, peakDist, wxSt, series: s };
 }
 function recommend(sg){
-  let score = 0;
-  if (sg.momSt === 'down') score -= 2; else if (sg.momSt === 'up') score += 2;
-  if (sg.supSt === 'peak') score -= 1.5; else if (sg.supSt === 'easing') score += 1;
-  if (sg.harvSt === 'no') score -= 0.5; else if (sg.harvSt === 'yes' && sg.supSt !== 'easing') score += 0.5;
-  if (sg.wxSt === 'wet') score -= 0.5; else if (sg.wxSt === 'dry') score += 0.5;
-  const rec = score <= -1.5 ? 'sell' : (score >= 1.5 ? 'recover' : 'wait');
-  const confKey = Math.abs(score) >= 2.5 ? 'confHigh' : Math.abs(score) >= 1.5 ? 'confMedHigh' : Math.abs(score) >= 0.5 ? 'confMed' : 'confMedLow';
+  const sign = (value, negative, positive) => value === negative ? -1 : (value === positive ? 1 : 0);
+  const score = SIGNAL_WEIGHTS.momentum * sign(sg.momSt, 'down', 'up')
+    + SIGNAL_WEIGHTS.supply * sign(sg.supSt, 'peak', 'easing')
+    + SIGNAL_WEIGHTS.harvest * sign(sg.harvSt, 'no', 'yes')
+    + SIGNAL_WEIGHTS.weather * sign(sg.wxSt, 'wet', 'dry');
+  const rec = score <= -0.25 ? 'sell' : (score >= 0.25 ? 'recover' : 'wait');
+  const absScore = Math.abs(score);
+  const confKey = absScore >= 0.75 ? 'confHigh'
+    : absScore >= 0.5 ? 'confMedHigh'
+    : absScore >= 0.25 ? 'confMed' : 'confMedLow';
   return { rec, confKey };
 }
 const REC_KEY = { sell:'recSell', wait:'recWait', recover:'recRecover' };
@@ -488,5 +502,5 @@ module.exports._internals = {
   parseCommand, buildPriceReply, buildHelpReply, buildWelcomeReply, buildJoinReply, buildUnknownReply,
   buildReportReply, verifySignature, priceAt, signals, recommend, storeReport,
   processDemo,
-  PROVINCES, CROPS, T, REC_KEY, fmtValFor, CUR_WEEK
+  PROVINCES, CROPS, T, REC_KEY, fmtValFor, CUR_WEEK, currentModelWeek, SIGNAL_WEIGHTS
 };
