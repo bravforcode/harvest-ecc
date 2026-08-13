@@ -204,7 +204,7 @@
           <span data-i18n="confPrefix">ระดับความเชื่อมั่น:</span> <b id="rec-conf"></b> <span data-i18n="confSuffix">· จาก 4 สัญญาณ</span>
         </div>
         <div class="rec-actions">
-          <button class="btn btn-gold" id="watch-btn">
+          <button class="btn btn-gold" id="watch-btn" aria-pressed="false">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3z"/></svg>
             <span data-i18n="watchAdd">ติดตามราคานี้</span>
           </button>
@@ -272,6 +272,7 @@ function buildRegionChips(){
     const b = document.createElement('button');
     b.className = 'reg-chip' + (on ? ' active' : '');
     b.dataset.rg = id;
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.innerHTML = '<span class="rd" style="background:' + REG_COLOR[id] + '"></span>' + lbl;
     row.appendChild(b);
   };
@@ -317,6 +318,7 @@ function buildCropChips(){
     const b = document.createElement('button');
     b.className = 'crop-chip' + (c.id === state.crop ? ' active' : '');
     b.dataset.crop = c.id;
+    b.setAttribute('aria-pressed', c.id === state.crop ? 'true' : 'false');
     b.innerHTML = c[state.lang] + (isMain ? ' <span class="main-tag">' + T[state.lang].mainTag + '</span>' : '');
     row.appendChild(b);
   });
@@ -368,6 +370,7 @@ function renderVerdict(){
   const wb = $('watch-btn');
   wb.querySelector('span').textContent = t[inW ? 'watchExists' : 'watchAdd'];
   wb.dataset.in = inW ? '1' : '0';
+  wb.setAttribute('aria-pressed', inW ? 'true' : 'false');
 }
 
 function syncPickUI(){
@@ -383,9 +386,11 @@ function toggleWatch(){
   const t = T[state.lang];
   let wl = store.get(WATCH_KEY, []);
   const i = wl.findIndex(x => x.p === state.prov && x.c === state.crop);
-  if(i >= 0){ wl.splice(i, 1); toast(t.watchRemoved); }
-  else{ wl.push({ p: state.prov, c: state.crop }); toast(t.watchAdded); }
-  store.set(WATCH_KEY, wl);
+  const wasWatching = i >= 0;
+  if(wasWatching) wl.splice(i, 1);
+  else wl.push({ p: state.prov, c: state.crop });
+  if(store.set(WATCH_KEY, wl) === true) toast(t[wasWatching ? 'watchRemoved' : 'watchAdded']);
+  else toast(t.watchSaveFail);
   renderVerdict();
 }
 
@@ -394,35 +399,43 @@ function gpsLocate(){
   const btn = $('gps-btn');
   const span = btn.querySelector('span');
   if(!navigator.geolocation){
+    UI.setButtonState(btn, 'idle');
     toast(t.gpsFail);
     return;
   }
   // in-app browsers (LINE/Facebook/Instagram) block geolocation — tell the user
   const inApp = /Line|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent);
-  btn.disabled = true;
+  UI.setButtonState(btn, 'busy');
   span.textContent = t.gpsBusy;
-  const done = function(){ btn.disabled = false; span.textContent = t.gpsBtn; };
-  navigator.geolocation.getCurrentPosition(function(pos){
-    const la = pos.coords.latitude, lo = pos.coords.longitude;
-    let best = null, bd = 1e9;
-    PROVINCES.forEach(p => {
-      const d = Math.sqrt(Math.pow(p.lat - la, 2) + Math.pow(p.lng - lo, 2));
-      if(d < bd){ bd = d; best = p; }
-    });
+  const done = function(){ UI.setButtonState(btn, 'idle'); span.textContent = t.gpsBtn; };
+  try{
+    navigator.geolocation.getCurrentPosition(function(pos){
+      done();
+      const la = pos && pos.coords && pos.coords.latitude;
+      const lo = pos && pos.coords && pos.coords.longitude;
+      if(!Number.isFinite(la) || !Number.isFinite(lo)){ toast(t.gpsFail); return; }
+      let best = null, bd = 1e9;
+      PROVINCES.forEach(p => {
+        const d = Math.sqrt(Math.pow(p.lat - la, 2) + Math.pow(p.lng - lo, 2));
+        if(d < bd){ bd = d; best = p; }
+      });
+      if(best){
+        state.prov = best.id;
+        persistCfg({ prov: state.prov });
+        syncPickUI();
+        renderHome();
+        toast(best[state.lang] + ' · ' + REGIONS[best.rg][state.lang]);
+      }
+    }, function(err){
+      done();
+      if(err && err.code === 1) toast(inApp ? t.gpsDeniedInApp : t.gpsDenied);
+      else if(err && (err.code === 2 || err.code === 3)) toast(t.gpsNoFix);
+      else toast(t.gpsFail);
+    }, { enableHighAccuracy: false, timeout: 30000, maximumAge: 0 });
+  }catch(e){
     done();
-    if(best){
-      state.prov = best.id;
-      persistCfg({ prov: state.prov });
-      syncPickUI();
-      renderHome();
-      toast(best[state.lang] + ' · ' + REGIONS[best.rg][state.lang]);
-    }
-  }, function(err){
-    done();
-    if(err && err.code === 1) toast(inApp ? t.gpsDeniedInApp : t.gpsDenied);
-    else if(err && (err.code === 2 || err.code === 3)) toast(t.gpsNoFix);
-    else toast(t.gpsFail);
-  }, { enableHighAccuracy: false, timeout: 30000, maximumAge: 0 });
+    toast(t.gpsFail);
+  }
 }
 
 function renderHome(){
@@ -447,7 +460,7 @@ document.addEventListener('DOMContentLoaded', function(){
     state.prov = b.dataset.prov;
     persistCfg({ prov: state.prov });
     buildProvGrid(); buildCropChips(); renderHome();
-    $('verdict-sec').scrollIntoView({ behavior:'smooth', block:'start' });
+    UI.scrollTo($('verdict-sec'));
   });
   $('crop-row').addEventListener('click', function(e){
     const b = e.target.closest('.crop-chip'); if(!b) return;
@@ -477,7 +490,7 @@ document.addEventListener('DOMContentLoaded', function(){
   buildCropChips();
   renderHome();
   if(location.hash === '#verdict-sec'){
-    $('verdict-sec').scrollIntoView({ behavior:'smooth', block:'start' });
+    UI.scrollTo($('verdict-sec'));
   }
 });
 

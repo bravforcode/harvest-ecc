@@ -8,6 +8,8 @@ const vm = require('node:vm');
 const apiInternals = require('../api/line-webhook.js')._internals;
 
 const appSource = fs.readFileSync(__dirname + '/../assets/app.js', 'utf8');
+const homeSource = fs.readFileSync(__dirname + '/../rutun-price.html', 'utf8');
+const homeInlineSource = homeSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 
 function makeClassList(owner) {
   const names = new Set();
@@ -185,6 +187,12 @@ function loadApp() {
   });
   vm.runInContext(appSource, context, { filename: 'assets/app.js' });
   return { context, document, localStorage, media, window };
+}
+
+function loadHome() {
+  const loaded = loadApp();
+  vm.runInContext(homeInlineSource, loaded.context, { filename: 'rutun-price.html:inline' });
+  return loaded;
 }
 
 const loaded = loadApp();
@@ -447,4 +455,147 @@ test('refresh and updateLiveBadge use per-selection provenance and source chips'
   assert.match(badge.className, /off/);
   assert.equal(document.querySelectorAll('.live-src').length, 0, 'empty selected data removes stale source chips');
   vm.runInContext('updateLiveBadge = function() {};', context);
+});
+
+test('home picker and watch controls expose pressed state without listbox semantics', () => {
+  const regionFn = homeSource.slice(homeSource.indexOf('function buildRegionChips'), homeSource.indexOf('function filterProvinces'));
+  const cropFn = homeSource.slice(homeSource.indexOf('function buildCropChips'), homeSource.indexOf('function renderVerdict'));
+  const verdictFn = homeSource.slice(homeSource.indexOf('function renderVerdict'), homeSource.indexOf('function syncPickUI'));
+  assert.match(regionFn, /setAttribute\('aria-pressed', on \? 'true' : 'false'\)/);
+  assert.match(cropFn, /setAttribute\('aria-pressed', c\.id === state\.crop \? 'true' : 'false'\)/);
+  assert.match(verdictFn, /setAttribute\('aria-pressed', inW \? 'true' : 'false'\)/);
+  assert.doesNotMatch(homeSource, /role\s*=\s*["']listbox["']/i);
+});
+
+test('hydrateState gives valid URL selections precedence and falls back per invalid field', () => {
+  const isolated = loadApp();
+  const { context, localStorage } = isolated;
+  localStorage.setItem('rtp_cfg_v2', JSON.stringify({ prov: 'rayong', crop: 'durian', grade: 'B' }));
+
+  context.location.search = '?prov=chanthaburi&crop=mangosteen&grade=C';
+  vm.runInContext('hydrateState()', context);
+  assert.equal(vm.runInContext('JSON.stringify({ prov: state.prov, crop: state.crop, grade: state.grade })', context),
+    JSON.stringify({ prov: 'chanthaburi', crop: 'mangosteen', grade: 'C' }));
+
+  context.location.search = '?prov=not-a-province&crop=rice&grade=toString';
+  vm.runInContext('hydrateState()', context);
+  assert.equal(vm.runInContext('JSON.stringify({ prov: state.prov, crop: state.crop, grade: state.grade })', context),
+    JSON.stringify({ prov: 'rayong', crop: 'rice', grade: 'B' }));
+});
+
+test('share payload includes selection, verdict, price, date, provenance, disclaimer, and deep link', () => {
+  const isolated = loadApp();
+  const { context } = isolated;
+  vm.runInContext('toast = function() {};', context);
+  vm.runInContext(`
+    state.lang = 'en';
+    state.prov = 'rayong';
+    state.crop = 'durian';
+    state.grade = 'B';
+    location.href = 'https://example.test/rutun-price.html#verdict-sec';
+    location.pathname = '/rutun-price.html';
+    LiveData.ok = true;
+    LiveData.map = { 'durian|rayong': { crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14' } };
+  `, context);
+  const payload = vm.runInContext('sharePayload()', context);
+
+  assert.equal(payload.title, 'Harvest Trend');
+  assert.equal(payload.url, 'https://example.test/rutun-price.html?prov=rayong&crop=durian&grade=B');
+  assert.match(payload.text, /Rayong/);
+  assert.match(payload.text, /Durian/);
+  assert.match(payload.text, /THB\/kg/);
+  assert.match(payload.text, /official/);
+  assert.match(payload.text, /2026-08-14/);
+  assert.match(payload.text, /financial advice|proof of live profit/i);
+  assert.ok(payload.text.includes(payload.url), 'copy/LINE text includes the same deep link');
+
+  vm.runInContext("LiveData.ok = false; state.crop = 'rubber';", context);
+  const estimate = vm.runInContext('sharePayload()', context);
+  assert.match(estimate.text, /mock|simulated|estimate/i);
+  assert.doesNotMatch(estimate.text, /Real price|official/i);
+  assert.doesNotMatch(estimate.url, /grade=/);
+});
+
+test('share adapters use the complete payload for Web Share, clipboard, and LINE', async () => {
+  const isolated = loadApp();
+  const { context } = isolated;
+  vm.runInContext('toast = function() {};', context);
+  vm.runInContext("state.lang = 'en'; state.prov = 'rayong'; state.crop = 'durian'; location.href = 'https://example.test/rutun-price.html';", context);
+  const expected = vm.runInContext('sharePayload()', context);
+
+  let shared = null;
+  context.navigator.share = options => { shared = options; return Promise.resolve(); };
+  context.shareVerdict();
+  assert.deepEqual({ title: shared.title, text: shared.text, url: shared.url }, {
+    title: expected.title, text: expected.text, url: expected.url
+  });
+
+  let copied = null;
+  context.navigator.share = undefined;
+  context.navigator.clipboard = { writeText(value) { copied = value; return Promise.resolve(); } };
+  context.shareVerdict();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(copied, expected.text);
+
+  let opened = null;
+  context.window.open = url => { opened = url; };
+  context.shareLine();
+  assert.ok(opened.includes(encodeURIComponent(expected.text)), 'LINE receives the same complete text payload');
+});
+
+test('watch toggle announces a storage failure only after store.set reports false', () => {
+  const isolated = loadHome();
+  const { context, localStorage } = isolated;
+  const messages = [];
+  context.__messages = messages;
+  vm.runInContext(`
+    toast = message => __messages.push(message);
+    renderVerdict = function() {};
+    state.prov = 'rayong';
+    state.crop = 'durian';
+  `, context);
+  localStorage.fail = true;
+  context.toggleWatch();
+
+  const failure = vm.runInContext('T.th.watchSaveFail', context);
+  assert.ok(failure, 'a localized storage-failure message exists');
+  assert.deepEqual(messages, [failure]);
+  assert.notEqual(messages[0], vm.runInContext('T.th.watchAdded', context));
+});
+
+test('gpsLocate uses busy then restores idle for every geolocation outcome', () => {
+  const outcomes = [
+    handlers => handlers.success({ coords: { latitude: 12.68, longitude: 101.28 } }),
+    handlers => handlers.error({ code: 1 }),
+    handlers => handlers.error({ code: 2 }),
+    handlers => handlers.error({ code: 3 }),
+    handlers => handlers.error({ code: 99 })
+  ];
+
+  outcomes.forEach(finish => {
+    const isolated = loadHome();
+    const { context, document } = isolated;
+    const button = makeElement('button');
+    button.appendChild(makeElement('span'));
+    document.register(button, 'gps-btn');
+    const calls = [];
+    context.UI.setButtonState = (_button, stateName) => { calls.push(stateName); };
+    vm.runInContext('toast = function() {}; syncPickUI = function() {}; renderHome = function() {};', context);
+    let handlers;
+    context.navigator.userAgent = '';
+    context.navigator.geolocation = {
+      getCurrentPosition(success, error) { handlers = { success, error }; }
+    };
+
+    context.gpsLocate();
+    assert.deepEqual(calls, ['busy']);
+    finish(handlers);
+    assert.equal(calls[calls.length - 1], 'idle');
+  });
+});
+
+test('home verdict navigation delegates to UI.scrollTo and preserves reduced-motion behavior', () => {
+  assert.ok((homeSource.match(/UI\.scrollTo\(\$\('verdict-sec'\)\)/g) || []).length >= 2);
+  assert.doesNotMatch(homeSource, /\$\('verdict-sec'\)\.scrollIntoView/);
+  assert.match(appSource, /prefers-reduced-motion: reduce/);
 });

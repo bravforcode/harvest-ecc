@@ -247,6 +247,7 @@ const REG_COLOR = {
 
 /* ---------- CROPS (10) ---------- */
 const GRADES = { A:1.15, B:1.0, C:0.85, D:0.7 };
+const hasGrade = grade => Object.prototype.hasOwnProperty.call(GRADES, grade);
 const CROPS = [
   { id:'durian', th:'ทุเรียน', en:'Durian', unit:{th:'บาท/กก.',en:'THB/kg'}, base:150, dec:1,
     season:[1.28,1.22,1.15,0.95,0.78,0.76,0.84,0.95,1.02,1.1,1.16,1.22],
@@ -333,7 +334,7 @@ th: {
   cropTitle:'เลือกพืชที่ปลูก', cropSub:'เรียงพืชที่นิยมปลูกในพื้นที่ของคุณไว้ก่อน · ป้าย "พื้นที่หลัก" หมายถึงแหล่งผลิตสำคัญ',
   mainTag:'พื้นที่หลัก',
   recKicker:'คำแนะนำวันนี้', youAt:'คุณอยู่ที่', confPrefix:'ระดับความเชื่อมั่น:', confSuffix:'· จาก 4 สัญญาณ',
-  watchAdd:'ติดตามราคานี้', watchAdded:'เพิ่มเข้ารายการติดตามแล้ว', watchExists:'อยู่ในรายการติดตามแล้ว', watchRemoved:'ลบออกจากรายการติดตามแล้ว',
+   watchAdd:'ติดตามราคานี้', watchAdded:'เพิ่มเข้ารายการติดตามแล้ว', watchExists:'อยู่ในรายการติดตามแล้ว', watchRemoved:'ลบออกจากรายการติดตามแล้ว', watchSaveFail:'บันทึกการติดตามไม่ได้ · ลองใหม่อีกครั้ง',
   scrollReport:'รายงานราคาที่ขายได้', viewChart:'ดูกราฟราคา + สัญญาณ',
   sig1n:'โมเมนตัมราคา', sig2n:'ปริมาณผลผลิต', sig3n:'ช่วงเก็บเกี่ยว', sig4n:'สภาพอากาศ',
   priceTitleTpl:'แนวโน้มราคา {crop} · {prov}',
@@ -470,7 +471,7 @@ en: {
   cropTitle:'Pick your crop', cropSub:'Crops most grown in your area come first · the "Key area" tag marks major production zones',
   mainTag:'Key area',
   recKicker:"Today's verdict", youAt:'You are in', confPrefix:'Confidence:', confSuffix:'· from 4 signals',
-  watchAdd:'Follow this price', watchAdded:'Added to watchlist', watchExists:'Already in watchlist', watchRemoved:'Removed from watchlist',
+   watchAdd:'Follow this price', watchAdded:'Added to watchlist', watchExists:'Already in watchlist', watchRemoved:'Removed from watchlist', watchSaveFail:'Could not save the watchlist · please try again',
   scrollReport:'Report the price you got', viewChart:'View chart + signals',
   sig1n:'Price momentum', sig2n:'Seasonal supply', sig3n:'Harvest window', sig4n:'Weather',
   priceTitleTpl:'{crop} price trend · {prov}',
@@ -585,13 +586,13 @@ if(typeof globalThis !== 'undefined') globalThis.SIGNAL_WEIGHTS = SIGNAL_WEIGHTS
 const CUR_WEEK = currentModelWeek();
 function gradeMult(){
   const c = cropById(state.crop);
-  return c.grades ? (GRADES[state.grade] || 1) : 1;
+  return c.grades && hasGrade(state.grade) ? GRADES[state.grade] : 1;
 }
 function priceAt(cropId, provId, weekOfYear){
   const w = ((weekOfYear - 1) % 52) + 1;
   const m = Math.min(12, Math.max(1, Math.floor((w - 1) / 4.33) + 1));
   const c = cropById(cropId), p = provById(provId);
-  const gm = c.grades ? (GRADES[state.grade] || 1) : 1; // grade applies to the series' own crop
+  const gm = c.grades && hasGrade(state.grade) ? GRADES[state.grade] : 1; // grade applies to the series' own crop
   // grade-independent noise seed → grade multiplier stays a clean scalar on top of the real price
   const r = rng01(cropId + ':' + provId);
   const n = 0.05 * Math.sin(w * 0.9 + r() * 6.28) + 0.035 * Math.sin(w * 2.3 + r() * 6.28);
@@ -675,32 +676,63 @@ function fmtValFor(v, cropId){
   return (c.dec === 0 ? Math.round(v) : v.toFixed(c.dec));
 }
 function fmtVal(v){ return fmtValFor(v, state.crop); }
-function shareText(){
+function shareUrl(){
+  const c = cropById(state.crop);
+  const raw = typeof location !== 'undefined' && (location.href || location.pathname)
+    ? (location.href || location.pathname) : 'rutun-price.html';
+  const withoutHash = String(raw).split('#')[0];
+  const base = withoutHash.split('?')[0] || 'rutun-price.html';
+  const params = [
+    'prov=' + encodeURIComponent(state.prov),
+    'crop=' + encodeURIComponent(state.crop)
+  ];
+  if(c && c.grades && hasGrade(state.grade)) params.push('grade=' + encodeURIComponent(state.grade));
+  return base + '?' + params.join('&');
+}
+function sharePayload(){
   const t = T[state.lang], c = cropById(state.crop), p = provById(state.prov);
   const sg = signals(), r = recommend(sg);
   const last = sg.series.a[sg.series.a.length - 1];
-  return t.shareBody
+  const body = t.shareBody
     .replace('{prov}', p[state.lang])
     .replace('{crop}', c[state.lang])
     .replace('{verdict}', t[REC_KEY[r.rec]])
     .replace('{price}', fmtVal(last))
     .replace('{unit}', c.unit[state.lang]);
+  const source = LiveData.label(state.crop, state.prov) || t.chartNote;
+  const date = (t.todayLbl || 'Date') + ': ' + fmtDate(state.lang, todayInfo().date);
+  const discSource = t.footDisc || t.chartNote;
+  const discMarker = state.lang === 'th' ? 'คำแนะนำ' : 'Recommendations';
+  const discAt = discSource.lastIndexOf(discMarker);
+  const disclaimer = discAt >= 0 ? discSource.slice(discAt) : discSource.split(' · ').pop();
+  const url = shareUrl();
+  return {
+    title: 'Harvest Trend',
+    text: [body, date, source, disclaimer, url].join('\n'),
+    url: url
+  };
+}
+function shareText(){
+  return sharePayload().text;
 }
 function shareVerdict(){
   const t = T[state.lang];
-  const text = shareText();
+  const payload = sharePayload();
+  const text = payload.text;
   if(navigator.share){
-    navigator.share({ title: 'Harvest Trend', text: text }).catch(function(){});
-    return;
+    try{
+      const pending = navigator.share(payload);
+      return pending && typeof pending.catch === 'function' ? pending.catch(function(){}) : pending;
+    }catch(e){ return; }
   }
   if(navigator.clipboard && navigator.clipboard.writeText){
-    navigator.clipboard.writeText(text).then(function(){ toast(t.shareCopied); }).catch(function(){ toast(text); });
+    return navigator.clipboard.writeText(text).then(function(){ toast(t.shareCopied); }).catch(function(){ toast(text); });
   }else{
     toast(text);
   }
 }
 function shareLine(){
-  const url = 'https://line.me/R/msg/text/?text=' + encodeURIComponent(shareText());
+  const url = 'https://line.me/R/msg/text/?text=' + encodeURIComponent(sharePayload().text);
   window.open(url, '_blank', 'noopener');
 }
 function flashUpdate(){
@@ -721,12 +753,34 @@ function applyFontSize(px){
 function changeFont(d){ applyFontSize(state.fontSize + d); }
 
 /* ---------- SHARED: multi-page state hydration + persistence ---------- */
+function queryValue(name){
+  const search = typeof location !== 'undefined' && typeof location.search === 'string' ? location.search : '';
+  if(!search) return null;
+  try{
+    if(typeof URLSearchParams === 'function') return new URLSearchParams(search).get(name);
+  }catch(e){}
+  const parts = search.replace(/^\?/, '').split('&');
+  for(let i = 0; i < parts.length; i++){
+    const pair = parts[i].split('=');
+    let key = '', value = '';
+    try{
+      key = decodeURIComponent(pair.shift().replace(/\+/g, ' '));
+      value = decodeURIComponent(pair.join('=').replace(/\+/g, ' '));
+    }catch(e){ continue; }
+    if(key === name) return value;
+  }
+  return null;
+}
 function hydrateState(){
   const cfg = store.get(CFG_KEY, {});
   if(cfg.lang && (cfg.lang === 'th' || cfg.lang === 'en')) state.lang = cfg.lang;
   if(cfg.prov && provById(cfg.prov)) state.prov = cfg.prov;
   if(cfg.crop && cropById(cfg.crop)) state.crop = cfg.crop;
-  if(cfg.grade && GRADES[cfg.grade]) state.grade = cfg.grade;
+  if(cfg.grade && hasGrade(cfg.grade)) state.grade = cfg.grade;
+  const urlProv = queryValue('prov'), urlCrop = queryValue('crop'), urlGrade = queryValue('grade');
+  if(urlProv && provById(urlProv)) state.prov = urlProv;
+  if(urlCrop && cropById(urlCrop)) state.crop = urlCrop;
+  if(urlGrade && hasGrade(urlGrade)) state.grade = urlGrade;
   if(cfg.fontSize) applyFontSize(cfg.fontSize);
   document.documentElement.lang = state.lang;
 }
