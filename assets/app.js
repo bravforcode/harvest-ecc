@@ -323,7 +323,7 @@ th: {
   lbLiveTitle:'ราคาจริงจากหน่วยงาน', lbLiveMeta:'อัปเดต {t} · ดึงอัตโนมัติทุก 10 วิ',
   lbOffTitle:'ข้อมูลจำลอง', lbOffMeta:'เชื่อมต่อราคาจริงไม่ได้ · กลับเป็นอัตโนมัติเมื่อออนไลน์',
   lbFileTitle:'ข้อมูลจำลอง', lbFileMeta:'เปิดเว็บที่ deploy แล้วเพื่อดูราคาจริง (harvest-ecc.vercel.app)',
-  liveRealLabel:'ราคาจริง · {src}',
+  liveRealLabel:'ราคาจริง · {src}', liveScopeRegion:'อ้างอิงภูมิภาค · {region}', liveScopeNational:'อ้างอิงระดับประเทศ',
   pickTitle:'เลือกจังหวัดของคุณ', pickSub:'พิมพ์ค้นหา กดภูมิภาค หรือใช้ตำแหน่ง GPS · ครอบคลุม 77 จังหวัด',
   searchPh:'ค้นหาจังหวัด เช่น ระยอง / Rayong', gpsBtn:'ใช้ตำแหน่งของฉัน',
   gpsBusy:'กำลังหาตำแหน่ง...', gpsFail:'ไม่สามารถเข้าถึงตำแหน่งได้ กรุณาเลือกจังหวัดด้วยตนเอง',
@@ -460,7 +460,7 @@ en: {
   lbLiveTitle:'Live government price', lbLiveMeta:'updated {t} · auto-refresh every 10s',
   lbOffTitle:'Simulated data', lbOffMeta:'cannot reach the price service · auto-recovers when online',
   lbFileTitle:'Simulated data', lbFileMeta:'open the deployed site for live prices (harvest-ecc.vercel.app)',
-  liveRealLabel:'Real price · {src}',
+  liveRealLabel:'Real price · {src}', liveScopeRegion:'regional reference · {region}', liveScopeNational:'national reference',
   pickTitle:'Pick your province', pickSub:'Search, filter by region, or use GPS · all 77 provinces',
   searchPh:'Search province, e.g. Rayong / ระยอง', gpsBtn:'Use my location',
   gpsBusy:'Locating...', gpsFail:'Location unavailable · please pick your province manually',
@@ -747,12 +747,16 @@ function applyFontSize(px){
   px = Math.max(13, Math.min(22, px));
   state.fontSize = px;
   document.documentElement.style.fontSize = px + 'px';
-  const cfg = store.get(CFG_KEY, {});
+  const cfg = readCfg();
   cfg.fontSize = px; store.set(CFG_KEY, cfg);
 }
 function changeFont(d){ applyFontSize(state.fontSize + d); }
 
 /* ---------- SHARED: multi-page state hydration + persistence ---------- */
+function readCfg(){
+  const saved = store.get(CFG_KEY, {}) || {};
+  return saved && typeof saved === 'object' && !Array.isArray(saved) ? saved : {};
+}
 function queryValue(name){
   const search = typeof location !== 'undefined' && typeof location.search === 'string' ? location.search : '';
   if(!search) return null;
@@ -772,7 +776,7 @@ function queryValue(name){
   return null;
 }
 function hydrateState(){
-  const cfg = store.get(CFG_KEY, {});
+  const cfg = readCfg();
   if(cfg.lang && (cfg.lang === 'th' || cfg.lang === 'en')) state.lang = cfg.lang;
   if(cfg.prov && provById(cfg.prov)) state.prov = cfg.prov;
   if(cfg.crop && cropById(cfg.crop)) state.crop = cfg.crop;
@@ -785,7 +789,7 @@ function hydrateState(){
   document.documentElement.lang = state.lang;
 }
 function persistCfg(patch){
-  const cfg = store.get(CFG_KEY, {});
+  const cfg = readCfg();
   Object.assign(cfg, patch);
   store.set(CFG_KEY, cfg);
 }
@@ -849,6 +853,7 @@ function initHeaderControls(onLangChange){
     persistCfg({ lang: state.lang });
     applyI18nDom();
     if(typeof onLangChange === 'function') onLangChange();
+    if(typeof updateLiveBadge === 'function') updateLiveBadge();
   }));
   const fu = $('font-up'), fd = $('font-down');
   if(fu) fu.addEventListener('click', function(){ changeFont(1); });
@@ -876,19 +881,33 @@ const LiveData = {
   ok: false,      // last fetch succeeded
   _fns: [],       // re-render callbacks (registered per page)
   onUpdate(fn){ this._fns.push(fn); },
-  get(cropId, provId){
+  _resolve(cropId, provId){
     if(!this.ok) return null;
     const p = provById(provId);
-    if(this.map[cropId + '|' + provId]) return this.map[cropId + '|' + provId];
-    if(p && this.map[cropId + '|rg:' + p.rg]) return this.map[cropId + '|rg:' + p.rg];
-    if(this.map[cropId + '|*']) return this.map[cropId + '|*'];
+    const exactKey = cropId + '|' + provId;
+    if(this.map[exactKey]) return { record: this.map[exactKey], scope: 'province' };
+    if(p && this.map[cropId + '|rg:' + p.rg]) return { record: this.map[cropId + '|rg:' + p.rg], scope: 'region' };
+    if(this.map[cropId + '|*']) return { record: this.map[cropId + '|*'], scope: 'national' };
     return null;
   },
+  get(cropId, provId){
+    const match = this._resolve(cropId, provId);
+    return match ? match.record : null;
+  },
   label(cropId, provId){
-    const r = this.get(cropId, provId);
-    if(!r) return null;
+    const match = this._resolve(cropId, provId);
+    if(!match) return null;
+    const r = match.record;
     const t = T[state.lang];
-    return (t.liveRealLabel || 'ราคาจริง · {src}').replace('{src}', r.source) + (r.date ? ' (' + r.date + ')' : '');
+    let label = (t.liveRealLabel || 'ราคาจริง · {src}').replace('{src}', r.source) + (r.date ? ' (' + r.date + ')' : '');
+    if(match.scope === 'region'){
+      const p = provById(provId);
+      const region = p && REGIONS[p.rg] ? REGIONS[p.rg][state.lang] : '';
+      label += ' · ' + t.liveScopeRegion.replace('{region}', region);
+    }else if(match.scope === 'national'){
+      label += ' · ' + t.liveScopeNational;
+    }
+    return label;
   },
   async refresh(){
     const controller = new AbortController();

@@ -395,25 +395,25 @@ function toggleWatch(){
 }
 
 function gpsLocate(){
-  const t = T[state.lang];
+  const currentT = () => T[state.lang];
   const btn = $('gps-btn');
   const span = btn.querySelector('span');
   if(!navigator.geolocation){
     UI.setButtonState(btn, 'idle');
-    toast(t.gpsFail);
+    toast(currentT().gpsFail);
     return;
   }
   // in-app browsers (LINE/Facebook/Instagram) block geolocation — tell the user
   const inApp = /Line|FBAN|FBAV|Instagram|MicroMessenger/i.test(navigator.userAgent);
   UI.setButtonState(btn, 'busy');
-  span.textContent = t.gpsBusy;
-  const done = function(){ UI.setButtonState(btn, 'idle'); span.textContent = t.gpsBtn; };
+  span.textContent = currentT().gpsBusy;
+  const done = function(){ UI.setButtonState(btn, 'idle'); span.textContent = currentT().gpsBtn; };
   try{
     navigator.geolocation.getCurrentPosition(function(pos){
       done();
       const la = pos && pos.coords && pos.coords.latitude;
       const lo = pos && pos.coords && pos.coords.longitude;
-      if(!Number.isFinite(la) || !Number.isFinite(lo)){ toast(t.gpsFail); return; }
+      if(!Number.isFinite(la) || !Number.isFinite(lo)){ toast(currentT().gpsFail); return; }
       let best = null, bd = 1e9;
       PROVINCES.forEach(p => {
         const d = Math.sqrt(Math.pow(p.lat - la, 2) + Math.pow(p.lng - lo, 2));
@@ -428,18 +428,19 @@ function gpsLocate(){
       }
     }, function(err){
       done();
-      if(err && err.code === 1) toast(inApp ? t.gpsDeniedInApp : t.gpsDenied);
-      else if(err && (err.code === 2 || err.code === 3)) toast(t.gpsNoFix);
-      else toast(t.gpsFail);
+      if(err && err.code === 1) toast(inApp ? currentT().gpsDeniedInApp : currentT().gpsDenied);
+      else if(err && (err.code === 2 || err.code === 3)) toast(currentT().gpsNoFix);
+      else toast(currentT().gpsFail);
     }, { enableHighAccuracy: false, timeout: 30000, maximumAge: 0 });
   }catch(e){
     done();
-    toast(t.gpsFail);
+    toast(currentT().gpsFail);
   }
 }
 
 function renderHome(){
   renderVerdict();
+  updateLiveBadge();
   flashUpdate();
 }
 
@@ -473,11 +474,11 @@ document.addEventListener('DOMContentLoaded', function(){
   $('share-btn').addEventListener('click', shareVerdict);
   $('line-btn').addEventListener('click', shareLine);
   $('scroll-report').addEventListener('click', function(){
-    persistCfg({ prov: state.prov, crop: state.crop });
+    persistCfg({ prov: state.prov, crop: state.crop, grade: state.grade });
     location.href = 'report.html';
   });
   $('view-chart-btn').addEventListener('click', function(){
-    persistCfg({ prov: state.prov, crop: state.crop });
+    persistCfg({ prov: state.prov, crop: state.crop, grade: state.grade });
     location.href = 'price-chart.html';
   });
 

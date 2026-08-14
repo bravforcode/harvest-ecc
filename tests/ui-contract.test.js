@@ -40,7 +40,15 @@ function makeElement(tag = 'div', className = '') {
     innerHTML: '',
     children: [],
     parentElement: null,
+    listeners: Object.create(null),
     classList: null,
+    addEventListener(name, handler) {
+      this.listeners[name] = this.listeners[name] || [];
+      this.listeners[name].push(handler);
+    },
+    dispatch(name, event) {
+      (this.listeners[name] || []).forEach(handler => handler(event));
+    },
     setAttribute(name, value) {
       attrs[name] = String(value);
       if (name === 'id') this.id = String(value);
@@ -170,6 +178,7 @@ function loadApp() {
     Number,
     String,
     RegExp,
+    URLSearchParams,
     parseInt,
     parseFloat,
     isNaN,
@@ -193,6 +202,20 @@ function loadHome() {
   const loaded = loadApp();
   vm.runInContext(homeInlineSource, loaded.context, { filename: 'rutun-price.html:inline' });
   return loaded;
+}
+
+function registerLiveSurface(loaded) {
+  const { document } = loaded;
+  const rec = document.register(makeElement('article', 'rec-card'));
+  const chip = rec.appendChild(makeElement('div', 'live-src'));
+  const note = document.register(makeElement('div'));
+  note.dataset.i18n = 'mockNote';
+  const badge = document.register(makeElement('div'));
+  badge.dataset.liveBadge = '';
+  const badgeTitle = makeElement('span');
+  const badgeMeta = makeElement('span');
+  badge.querySelector = selector => selector === '.lb-title' ? badgeTitle : (selector === '.lb-meta' ? badgeMeta : null);
+  return { rec, chip, note, badge, badgeTitle, badgeMeta };
 }
 
 const loaded = loadApp();
@@ -344,15 +367,33 @@ test('store.set reports successful and failed localStorage writes', () => {
   assert.equal(storeApi.set('ui-contract', { value: 2 }), false);
 });
 
-test('LiveData.label reports the selected source and date only', () => {
+test('LiveData.label keeps exact wording and discloses regional/national fallback scope', () => {
   resetLiveData();
   liveData.ok = true;
+  vm.runInContext('state.lang = "en";', context);
   liveData.map = {
     'durian|rayong': {
       crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14'
     }
   };
-  assert.equal(liveData.label('durian', 'rayong'), 'ราคาจริง · official (2026-08-14)');
+  assert.equal(liveData.label('durian', 'rayong'), 'Real price · official (2026-08-14)');
+
+  delete liveData.map['durian|rayong'];
+  liveData.map['durian|rg:east'] = {
+    crop: 'durian', prov: 'rg:east', price: 142, source: 'regional', date: '2026-08-14'
+  };
+  assert.match(liveData.label('durian', 'rayong'), /Real price · regional \(2026-08-14\) · regional reference · East/);
+
+  delete liveData.map['durian|rg:east'];
+  liveData.map['durian|*'] = {
+    crop: 'durian', prov: '*', price: 139, source: 'national', date: '2026-08-14'
+  };
+  assert.match(liveData.label('durian', 'rayong'), /national reference/);
+
+  vm.runInContext('state.lang = "th";', context);
+  assert.match(liveData.label('durian', 'rayong'), /อ้างอิงระดับประเทศ/);
+  liveData.map = { 'durian|rg:east': { crop: 'durian', prov: 'rg:east', price: 142, source: 'regional', date: '2026-08-14' } };
+  assert.match(liveData.label('durian', 'rayong'), /อ้างอิงภูมิภาค.*ภาคตะวันออก/);
   assert.equal(liveData.label('rubber', 'rayong'), null);
 });
 
@@ -483,6 +524,19 @@ test('hydrateState gives valid URL selections precedence and falls back per inva
     JSON.stringify({ prov: 'rayong', crop: 'rice', grade: 'B' }));
 });
 
+test('hydrateState tolerates null and non-object config before URLSearchParams hydration', () => {
+  for (const persisted of ['null', '"not-an-object"', '[]']) {
+    const isolated = loadApp();
+    const { context, localStorage } = isolated;
+    localStorage.setItem('rtp_cfg_v2', persisted);
+    context.location.search = '?prov=trat&crop=rambutan&grade=D';
+    assert.doesNotThrow(() => vm.runInContext('hydrateState()', context), persisted);
+    assert.equal(vm.runInContext('state.prov', context), 'trat');
+    assert.equal(vm.runInContext('state.crop', context), 'rambutan');
+    assert.equal(vm.runInContext('state.grade', context), 'D');
+  }
+});
+
 test('share payload includes selection, verdict, price, date, provenance, disclaimer, and deep link', () => {
   const isolated = loadApp();
   const { context } = isolated;
@@ -514,6 +568,15 @@ test('share payload includes selection, verdict, price, date, provenance, discla
   assert.match(estimate.text, /mock|simulated|estimate/i);
   assert.doesNotMatch(estimate.text, /Real price|official/i);
   assert.doesNotMatch(estimate.url, /grade=/);
+
+  vm.runInContext(`
+    state.crop = 'durian';
+    LiveData.ok = true;
+    LiveData.map = { 'durian|rg:east': { crop: 'durian', prov: 'rg:east', price: 142, source: 'regional', date: '2026-08-14' } };
+  `, context);
+  const regional = vm.runInContext('sharePayload()', context);
+  assert.match(regional.text, /current price ~142\.0 THB\/kg/);
+  assert.match(regional.text, /regional reference · East/);
 });
 
 test('share adapters use the complete payload for Web Share, clipboard, and LINE', async () => {
@@ -543,6 +606,52 @@ test('share adapters use the complete payload for Web Share, clipboard, and LINE
   assert.ok(opened.includes(encodeURIComponent(expected.text)), 'LINE receives the same complete text payload');
 });
 
+test('home renderHome immediately refreshes live note, badge, and source chips after selection changes', () => {
+  const isolated = loadHome();
+  const { context } = isolated;
+  const view = registerLiveSurface(isolated);
+  vm.runInContext(`
+    state.lang = 'en';
+    state.prov = 'rayong';
+    state.crop = 'durian';
+    LiveData.ok = true;
+    LiveData.map = { 'durian|rayong': { crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14' } };
+    renderVerdict = function() {};
+    flashUpdate = function() {};
+    updateLiveBadge();
+  `, context);
+  assert.match(view.chip.textContent, /official/);
+  assert.match(view.badge.className, /on/);
+
+  vm.runInContext("state.crop = 'rubber'; renderHome();", context);
+  assert.equal(view.chip.removed, true);
+  assert.equal(view.note.textContent, vm.runInContext('T.en.mockNote', context));
+  assert.match(view.badge.className, /off/);
+});
+
+test('header language changes refresh live note, source, and badge copy after i18n', () => {
+  const isolated = loadHome();
+  const { context, document } = isolated;
+  const view = registerLiveSurface(isolated);
+  const enButton = document.register(makeElement('button', 'lang-btn'));
+  enButton.dataset.lang = 'en';
+  vm.runInContext(`
+    state.lang = 'th';
+    state.prov = 'rayong';
+    state.crop = 'durian';
+    LiveData.ok = true;
+    LiveData.map = { 'durian|rayong': { crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14' } };
+    updateLiveBadge();
+    initHeaderControls(function() {});
+  `, context);
+  enButton.dispatch('click', { target: enButton });
+
+  assert.equal(document.documentElement.lang, 'en');
+  assert.equal(view.note.textContent, vm.runInContext('T.en.liveNote', context));
+  assert.match(view.chip.textContent, /Real price/);
+  assert.equal(view.badgeTitle.textContent, vm.runInContext('T.en.lbLiveTitle', context));
+});
+
 test('watch toggle announces a storage failure only after store.set reports false', () => {
   const isolated = loadHome();
   const { context, localStorage } = isolated;
@@ -563,7 +672,7 @@ test('watch toggle announces a storage failure only after store.set reports fals
   assert.notEqual(messages[0], vm.runInContext('T.th.watchAdded', context));
 });
 
-test('gpsLocate uses busy then restores idle for every geolocation outcome', () => {
+test('gpsLocate uses the real UI helper and restores idle for every geolocation outcome', () => {
   const outcomes = [
     handlers => handlers.success({ coords: { latitude: 12.68, longitude: 101.28 } }),
     handlers => handlers.error({ code: 1 }),
@@ -578,8 +687,6 @@ test('gpsLocate uses busy then restores idle for every geolocation outcome', () 
     const button = makeElement('button');
     button.appendChild(makeElement('span'));
     document.register(button, 'gps-btn');
-    const calls = [];
-    context.UI.setButtonState = (_button, stateName) => { calls.push(stateName); };
     vm.runInContext('toast = function() {}; syncPickUI = function() {}; renderHome = function() {};', context);
     let handlers;
     context.navigator.userAgent = '';
@@ -588,14 +695,44 @@ test('gpsLocate uses busy then restores idle for every geolocation outcome', () 
     };
 
     context.gpsLocate();
-    assert.deepEqual(calls, ['busy']);
+    assert.equal(button.dataset.uiState, 'busy');
+    assert.equal(button.disabled, true);
+    assert.equal(button.getAttribute('aria-busy'), 'true');
+    assert.equal(button.querySelector('span').textContent, vm.runInContext('T.th.gpsBusy', context));
+    vm.runInContext("state.lang = 'en';", context);
     finish(handlers);
-    assert.equal(calls[calls.length - 1], 'idle');
+    assert.equal(button.dataset.uiState, 'idle');
+    assert.equal(button.disabled, false);
+    assert.equal(button.getAttribute('aria-busy'), 'false');
+    assert.equal(button.querySelector('span').textContent, vm.runInContext('T.en.gpsBtn', context));
   });
+
+  const throwing = loadHome();
+  const throwingButton = makeElement('button');
+  throwingButton.appendChild(makeElement('span'));
+  throwing.document.register(throwingButton, 'gps-btn');
+  vm.runInContext('toast = function() {}; navigator.userAgent = ""; navigator.geolocation = { getCurrentPosition() { throw new Error("gps unavailable"); } };', throwing.context);
+  throwing.context.gpsLocate();
+  assert.equal(throwingButton.dataset.uiState, 'idle');
+  assert.equal(throwingButton.disabled, false);
+  assert.equal(throwingButton.querySelector('span').textContent, vm.runInContext('T.th.gpsBtn', throwing.context));
+
+  const missing = loadHome();
+  const missingButton = makeElement('button');
+  missingButton.appendChild(makeElement('span'));
+  missing.document.register(missingButton, 'gps-btn');
+  vm.runInContext('toast = function() {}; navigator.geolocation = undefined;', missing.context);
+  missing.context.gpsLocate();
+  assert.equal(missingButton.dataset.uiState, 'idle');
 });
 
 test('home verdict navigation delegates to UI.scrollTo and preserves reduced-motion behavior', () => {
   assert.ok((homeSource.match(/UI\.scrollTo\(\$\('verdict-sec'\)\)/g) || []).length >= 2);
   assert.doesNotMatch(homeSource, /\$\('verdict-sec'\)\.scrollIntoView/);
   assert.match(appSource, /prefers-reduced-motion: reduce/);
+});
+
+test('home report and chart navigation persist the selected grade', () => {
+  const navigation = homeSource.slice(homeSource.indexOf("$('scroll-report')"), homeSource.indexOf('initHeaderControls'));
+  assert.equal((navigation.match(/persistCfg\(\{ prov: state\.prov, crop: state\.crop, grade: state\.grade \}\);/g) || []).length, 2);
 });
