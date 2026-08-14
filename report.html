@@ -105,7 +105,7 @@
 
 <main class="wrap" id="main">
   <section id="report" class="panel" aria-labelledby="report-title">
-    <h2 id="report-title" data-i18n="reportTitle">ช่วยรายงานราคาที่ขายได้จริง</h2>
+    <h1 id="report-title" data-i18n="reportTitle">ช่วยรายงานราคาที่ขายได้จริง</h1>
     <p class="sub" id="report-sub" data-i18n="reportSub"></p>
     <div class="report-grid">
       <form id="rep-form" novalidate>
@@ -119,7 +119,8 @@
         </div>
         <div class="field">
           <label for="rep-price" data-i18n="fPrice">ราคาที่ขายได้ (บาท/หน่วย)</label>
-          <input id="rep-price" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="เช่น 150" data-i18n-ph="fPricePh">
+          <input id="rep-price" type="number" min="0" step="0.01" inputmode="decimal" required placeholder="เช่น 150" data-i18n-ph="fPricePh" aria-invalid="false" aria-describedby="rep-price-error">
+          <div class="field-error" id="rep-price-error" role="alert" hidden data-i18n="repBad">กรุณากรอกราคาที่ถูกต้อง</div>
           <div class="hint" id="rep-price-hint"></div>
         </div>
         <div class="field">
@@ -135,6 +136,7 @@
         <h3 class="sub" style="font-size:14px;font-weight:700;color:var(--ink);margin:0 0 8px" data-i18n="repListT">รายงานล่าสุดในเครื่องนี้</h3>
         <div class="rep-list" id="rep-list"></div>
         <p class="rep-empty" id="rep-empty" data-i18n="repEmpty">ยังไม่มีรายงาน · ข้อมูลจะถูกบันทึกในเครื่องของคุณเท่านั้น (ต้นแบบ)</p>
+        <p class="visually-hidden" id="rep-status" role="status" aria-live="polite" aria-atomic="true"></p>
         <p class="watch-tip" data-i18n="repTip">ข้อมูลนี้เก็บใน localStorage ของเบราว์เซอร์คุณเท่านั้น ไม่มีการส่งไปยังเซิร์ฟเวอร์ ในเวอร์ชันจริงจะถูกส่งเข้าระบบเพื่อช่วยให้ทุกคนเห็นราคาตลาดสด</p>
       </div>
     </div>
@@ -165,21 +167,70 @@ function updateRepForm(){
   $('rep-price-hint').textContent = T[state.lang].priceSubTpl.replace('{crop}', c[state.lang]);
 }
 
+function reportEntries(){
+  const reps = store.get(REP_KEY, []);
+  return Array.isArray(reps) ? reps : [];
+}
+
+function reportValue(value){
+  return value === null || value === undefined ? '' : String(value);
+}
+
+function announceReport(message){
+  const status = $('rep-status');
+  if(status) status.textContent = message;
+  toast(message);
+}
+
+function clearPriceError(){
+  const input = $('rep-price'), error = $('rep-price-error');
+  if(!input || !error) return;
+  error.hidden = true;
+  input.setAttribute('aria-invalid', 'false');
+}
+
+function showPriceError(){
+  const input = $('rep-price'), error = $('rep-price-error');
+  if(!input || !error) return;
+  error.textContent = T[state.lang].repBad;
+  error.hidden = false;
+  input.setAttribute('aria-invalid', 'true');
+  input.focus();
+}
+
 function renderReports(){
   const t = T[state.lang];
-  const reps = store.get(REP_KEY, []);
+  const reps = reportEntries();
   const list = $('rep-list');
-  list.innerHTML = '';
+  list.textContent = '';
   $('rep-empty').hidden = reps.length > 0;
   reps.slice(0, 12).forEach((r, i) => {
-    const p = provById(r.p), c = cropById(r.c);
+    const record = r && typeof r === 'object' ? r : {};
+    const p = provById(record.p), c = cropById(record.c);
     const div = document.createElement('div');
     div.className = 'rep-item';
-    div.innerHTML =
-      '<div class="rp-main"><div class="rp-line1">' + (p ? p[state.lang] : r.p) + ' · ' + (c ? c[state.lang] : r.c) + '</div>' +
-      '<div class="rp-line2">' + r.date + (r.note ? ' · ' + r.note : '') + '</div></div>' +
-      '<div class="rp-price">' + r.price + '</div>' +
-      '<button class="rep-del" data-ri="' + i + '" aria-label="' + t.del + '"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>';
+    const main = document.createElement('div');
+    main.className = 'rp-main';
+    const line1 = document.createElement('div');
+    line1.className = 'rp-line1';
+    line1.textContent = (p ? p[state.lang] : reportValue(record.p)) + ' · ' + (c ? c[state.lang] : reportValue(record.c));
+    const line2 = document.createElement('div');
+    line2.className = 'rp-line2';
+    line2.textContent = reportValue(record.date) + (record.note ? ' · ' + reportValue(record.note) : '');
+    main.appendChild(line1);
+    main.appendChild(line2);
+    const price = document.createElement('div');
+    price.className = 'rp-price';
+    price.textContent = reportValue(record.price);
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'rep-del';
+    del.dataset.ri = String(i);
+    del.setAttribute('aria-label', t.del);
+    del.textContent = '×';
+    div.appendChild(main);
+    div.appendChild(price);
+    div.appendChild(del);
     list.appendChild(div);
   });
 }
@@ -187,17 +238,22 @@ function renderReports(){
 function submitReport(ev){
   ev.preventDefault();
   const t = T[state.lang];
-  const price = parseFloat($('rep-price').value);
-  if(!(price > 0)){ toast(t.repBad); $('rep-price').focus(); return; }
-  const reps = store.get(REP_KEY, []);
+  clearPriceError();
+  const priceInput = $('rep-price');
+  const price = parseFloat(priceInput.value);
+  if(!(price > 0)){ showPriceError(); toast(t.repBad); return; }
+  const reps = reportEntries();
   reps.unshift({
     p: state.prov, c: state.crop, price: fmtVal(price),
     date: fmtDate(state.lang, new Date()), note: $('rep-note').value.trim()
   });
-  store.set(REP_KEY, reps.slice(0, 60));
+  if(!store.set(REP_KEY, reps.slice(0, 60))){
+    announceReport(t.storageSaveFail);
+    return;
+  }
   $('rep-price').value = ''; $('rep-note').value = '';
   renderReports();
-  toast(t.repSaved);
+  announceReport(t.repSaved);
 }
 
 function renderReportPage(){
@@ -209,11 +265,20 @@ document.addEventListener('DOMContentLoaded', function(){
   hydrateState();
 
   $('rep-form').addEventListener('submit', submitReport);
+  $('rep-price').addEventListener('input', clearPriceError);
   $('rep-list').addEventListener('click', function(e){
     const b = e.target.closest('[data-ri]'); if(!b) return;
-    const reps = store.get(REP_KEY, []);
-    reps.splice(+b.dataset.ri, 1);
-    store.set(REP_KEY, reps);
+    if(e.preventDefault) e.preventDefault();
+    const reps = reportEntries();
+    const index = Number(b.dataset.ri);
+    if(!Number.isInteger(index) || index < 0 || index >= reps.length) return;
+    const next = reps.slice();
+    next.splice(index, 1);
+    if(!store.set(REP_KEY, next)){
+      announceReport(T[state.lang].storageDeleteFail);
+      renderReports();
+      return;
+    }
     renderReports();
   });
 

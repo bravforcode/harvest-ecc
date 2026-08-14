@@ -12,6 +12,11 @@ const homeSource = fs.readFileSync(__dirname + '/../rutun-price.html', 'utf8');
 const homeInlineSource = homeSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const chartSource = fs.readFileSync(__dirname + '/../price-chart.html', 'utf8');
 const chartInlineSource = chartSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const reportSource = fs.readFileSync(__dirname + '/../report.html', 'utf8');
+const reportInlineSource = reportSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const watchSource = fs.readFileSync(__dirname + '/../watch.html', 'utf8');
+const watchInlineSource = watchSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const stylesSource = fs.readFileSync(__dirname + '/../assets/styles.css', 'utf8');
 
 function makeClassList(owner) {
   const names = new Set();
@@ -79,7 +84,12 @@ function makeElement(tag = 'div', className = '') {
     },
     querySelectorAll(selector) {
       const wanted = selector.split(',').map(s => s.trim());
-      return this.children.filter(child => wanted.some(s => matches(child, s)));
+      const all = [];
+      const visit = node => {
+        node.children.forEach(child => { all.push(child); visit(child); });
+      };
+      visit(this);
+      return all.filter(child => wanted.some(s => matches(child, s)));
     },
     closest(selector) {
       const wanted = selector.split(',').map(s => s.trim());
@@ -91,8 +101,27 @@ function makeElement(tag = 'div', className = '') {
       return null;
     },
     getBoundingClientRect() { return { width: 0 }; },
-    scrollIntoView(options) { this.scrollOptions = options; }
+    scrollIntoView(options) { this.scrollOptions = options; },
+    focus() { this.focused = true; }
   };
+  let textValue = '';
+  let htmlValue = '';
+  Object.defineProperty(element, 'textContent', {
+    configurable: true,
+    get() { return textValue; },
+    set(value) {
+      textValue = String(value ?? '');
+      if (textValue === '') this.children = [];
+    }
+  });
+  Object.defineProperty(element, 'innerHTML', {
+    configurable: true,
+    get() { return htmlValue; },
+    set(value) {
+      htmlValue = String(value ?? '');
+      if (htmlValue === '') this.children = [];
+    }
+  });
   element.classList = makeClassList(element);
   className.split(/\s+/).filter(Boolean).forEach(v => element.classList.add(v));
   return element;
@@ -105,6 +134,11 @@ function matches(element, selector) {
   if (selector.startsWith('.')) return element.className.split(/\s+/).includes(selector.slice(1));
   if (selector === '[data-live-badge]') return element.dataset.liveBadge !== undefined;
   if (selector === '[data-i18n="mockNote"]') return element.dataset.i18n === 'mockNote';
+  const dataAttr = selector.match(/^\[data-([\w-]+)\]$/);
+  if (dataAttr) {
+    const key = dataAttr[1].replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
+    return element.dataset[key] !== undefined;
+  }
   return element.tagName.toLowerCase() === selector.toLowerCase();
 }
 
@@ -203,6 +237,86 @@ function loadApp() {
 function loadHome() {
   const loaded = loadApp();
   vm.runInContext(homeInlineSource, loaded.context, { filename: 'rutun-price.html:inline' });
+  return loaded;
+}
+
+function loadReport() {
+  const loaded = loadApp();
+  const { context, document } = loaded;
+  document.body = makeElement('body');
+  const domReadyHandlers = [];
+  document.addEventListener = (name, handler) => {
+    if (name === 'DOMContentLoaded') domReadyHandlers.push(handler);
+  };
+  const append = (parent, tag, id, className = '') => {
+    const node = parent.appendChild(makeElement(tag, className));
+    if (id) {
+      node.id = id;
+      document.byId.set(id, node);
+    }
+    return node;
+  };
+  const main = document.register(makeElement('main'), 'main');
+  main.id = 'main';
+  document.body.appendChild(main);
+  document.body.firstElementChild = main;
+  const report = append(main, 'section', 'report');
+  const form = append(report, 'form', 'rep-form');
+  append(form, 'input', 'rep-prov');
+  append(form, 'input', 'rep-crop');
+  const price = append(form, 'input', 'rep-price');
+  price.setAttribute('aria-describedby', 'rep-price-error');
+  price.setAttribute('aria-invalid', 'false');
+  const priceError = append(form, 'div', 'rep-price-error');
+  priceError.hidden = true;
+  append(form, 'div', 'rep-price-hint');
+  append(form, 'textarea', 'rep-note');
+  append(form, 'button', 'rep-submit');
+  append(report, 'div', 'rep-list');
+  append(report, 'p', 'rep-empty');
+  append(report, 'p', 'rep-status');
+  const toastNode = append(main, 'div', 'toast');
+  toastNode.setAttribute('role', 'status');
+  vm.runInContext(reportInlineSource, context, { filename: 'report.html:inline' });
+  loaded.dispatchDomReady = () => domReadyHandlers.forEach(handler => handler());
+  loaded.dispatchDomReady();
+  return loaded;
+}
+
+function loadWatch() {
+  const loaded = loadApp();
+  const { context, document } = loaded;
+  document.body = makeElement('body');
+  const domReadyHandlers = [];
+  document.addEventListener = (name, handler) => {
+    if (name === 'DOMContentLoaded') domReadyHandlers.push(handler);
+  };
+  const append = (parent, tag, id, className = '') => {
+    const node = parent.appendChild(makeElement(tag, className));
+    if (id) {
+      node.id = id;
+      document.byId.set(id, node);
+    }
+    return node;
+  };
+  const main = document.register(makeElement('main'), 'main');
+  main.id = 'main';
+  document.body.appendChild(main);
+  document.body.firstElementChild = main;
+  const watch = append(main, 'section', 'watch');
+  const row = append(watch, 'div', 'watch-row');
+  row.setAttribute('aria-live', 'polite');
+  const empty = append(watch, 'p', 'watch-empty');
+  empty.setAttribute('role', 'status');
+  empty.setAttribute('aria-live', 'polite');
+  const status = append(watch, 'p', 'watch-status');
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  const toastNode = append(main, 'div', 'toast');
+  toastNode.setAttribute('role', 'status');
+  vm.runInContext(watchInlineSource, context, { filename: 'watch.html:inline' });
+  loaded.dispatchDomReady = () => domReadyHandlers.forEach(handler => handler());
+  loaded.dispatchDomReady();
   return loaded;
 }
 
@@ -1010,4 +1124,175 @@ test('home verdict navigation delegates to UI.scrollTo and preserves reduced-mot
 test('home report and chart navigation persist the selected grade', () => {
   const navigation = homeSource.slice(homeSource.indexOf("$('scroll-report')"), homeSource.indexOf('initHeaderControls'));
   assert.equal((navigation.match(/persistCfg\(\{ prov: state\.prov, crop: state\.crop, grade: state\.grade \}\);/g) || []).length, 2);
+});
+
+test('report and watch pages have one primary heading and native watch controls', () => {
+  for (const [name, source, id] of [['report', reportSource, 'report-title'], ['watch', watchSource, 'watch-title']]) {
+    assert.equal((source.match(/<h1\b/g) || []).length, 1, name + ' keeps one h1');
+    assert.match(source, new RegExp('<h1[^>]*id="' + id + '"'));
+  }
+  assert.match(reportSource, /<h3[^>]*data-i18n="repListT"/);
+  assert.doesNotMatch(watchSource, /role\s*=\s*["'](?:listbox|button)["']/i);
+
+  const isolated = loadWatch();
+  const { context, localStorage, document } = isolated;
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([{ p: 'rayong', c: 'durian' }]));
+  vm.runInContext("state.lang = 'en'; renderWatch();", context);
+  const item = document.getElementById('watch-row').children[0];
+  const link = item && item.querySelector('a');
+  const remove = item && item.querySelector('button');
+  assert.ok(link, 'valid watch item has a native open link');
+  assert.ok(remove, 'valid watch item has a separate native remove button');
+  assert.equal(link.tagName, 'A');
+  assert.equal(remove.tagName, 'BUTTON');
+  assert.equal(link.getAttribute('href'), 'rutun-price.html?prov=rayong&crop=durian#verdict-sec');
+  assert.equal(remove.parentElement, item, 'remove is not nested in the link');
+});
+
+test('stored report values, including notes, render as literal text nodes', () => {
+  const isolated = loadReport();
+  const { context, localStorage, document } = isolated;
+  const note = '<img src=x onerror=globalThis.__xss=1>';
+  const rawMarkup = '<b>stored-value</b>';
+  localStorage.setItem('rtp_reports_v2', JSON.stringify([{
+    p: rawMarkup,
+    c: '<i>crop</i>',
+    price: '<strong>150</strong>',
+    date: '<em>today</em>',
+    note
+  }]));
+  vm.runInContext('renderReports()', context);
+
+  const item = document.getElementById('rep-list').children[0];
+  assert.ok(item, 'stored report is rendered');
+  assert.equal(item.innerHTML, '', 'report row does not interpolate stored values into HTML');
+  assert.equal(item.querySelector('.rp-line1').textContent, rawMarkup + ' · <i>crop</i>');
+  assert.equal(item.querySelector('.rp-line2').textContent, '<em>today</em> · ' + note);
+  assert.equal(item.querySelector('.rp-price').textContent, '<strong>150</strong>');
+  assert.equal(item.querySelectorAll('img').length, 0, 'a note cannot create an image element');
+});
+
+test('invalid report price preserves input, associates an error, and clears after correction', () => {
+  const isolated = loadReport();
+  const { context, document } = isolated;
+  const price = document.getElementById('rep-price');
+  const note = document.getElementById('rep-note');
+  const error = document.getElementById('rep-price-error');
+  price.value = '0';
+  note.value = 'keep this';
+  vm.runInContext('submitReport({ preventDefault() {} })', context);
+
+  assert.equal(price.value, '0', 'invalid input is preserved');
+  assert.equal(note.value, 'keep this', 'other entered data is preserved');
+  assert.equal(price.getAttribute('aria-invalid'), 'true');
+  assert.equal(price.getAttribute('aria-describedby'), 'rep-price-error');
+  assert.equal(error.hidden, false);
+  assert.equal(error.textContent, vm.runInContext('T.th.repBad', context));
+  assert.equal(price.focused, true, 'invalid price receives focus');
+
+  price.value = '150';
+  price.dispatch('input', { target: price });
+  assert.equal(error.hidden, true, 'corrected input clears the field error');
+  assert.equal(price.getAttribute('aria-invalid'), 'false');
+});
+
+test('report save and delete only announce success after storage succeeds', () => {
+  const isolated = loadReport();
+  const { context, document, localStorage } = isolated;
+  const messages = [];
+  context.__messages = messages;
+  vm.runInContext('toast = message => __messages.push(message);', context);
+  const price = document.getElementById('rep-price');
+  const note = document.getElementById('rep-note');
+  price.value = '150';
+  note.value = 'entered note';
+
+  localStorage.fail = true;
+  vm.runInContext('submitReport({ preventDefault() {} })', context);
+  assert.equal(price.value, '150', 'failed storage preserves price');
+  assert.equal(note.value, 'entered note', 'failed storage preserves note');
+  assert.equal(messages.at(-1), vm.runInContext('T.th.storageSaveFail', context));
+  assert.notEqual(messages.at(-1), vm.runInContext('T.th.repSaved', context));
+
+  localStorage.fail = false;
+  vm.runInContext('submitReport({ preventDefault() {} })', context);
+  assert.equal(price.value, '', 'successful storage clears price');
+  assert.equal(note.value, '', 'successful storage clears note');
+  assert.equal(messages.at(-1), vm.runInContext('T.th.repSaved', context));
+
+  const remove = document.getElementById('rep-list').children[0].querySelector('button');
+  localStorage.fail = true;
+  document.getElementById('rep-list').dispatch('click', {
+    target: remove,
+    preventDefault() {},
+    stopPropagation() {}
+  });
+  assert.equal(JSON.parse(localStorage.getItem('rtp_reports_v2')).length, 1, 'failed delete keeps stored report');
+  assert.equal(messages.at(-1), vm.runInContext('T.th.storageDeleteFail', context));
+  assert.notEqual(messages.at(-1), vm.runInContext('T.th.del', context));
+});
+
+test('watch filters invalid stored entries before empty-state calculation and removal never navigates', () => {
+  const isolated = loadWatch();
+  const { context, document, localStorage } = isolated;
+  const row = document.getElementById('watch-row');
+  const empty = document.getElementById('watch-empty');
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([
+    { p: 'missing-province', c: 'durian' },
+    { p: 'rayong', c: 'durian' },
+    { p: 'rayong', c: 'missing-crop' }
+  ]));
+  vm.runInContext("state.lang = 'en'; renderWatch();", context);
+  assert.equal(row.children.length, 1, 'only valid watch entries render');
+  assert.equal(empty.hidden, true, 'a valid watch entry hides the empty state');
+
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([{ p: 'missing-province', c: 'durian' }]));
+  vm.runInContext('renderWatch()', context);
+  assert.equal(row.children.length, 0);
+  assert.equal(empty.hidden, false, 'only invalid entries show the truthful empty state');
+
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([{ p: 'rayong', c: 'durian' }]));
+  vm.runInContext('renderWatch()', context);
+  const item = row.children[0];
+  const remove = item.querySelector('button');
+  assert.equal(remove.dataset.rm, 'rayong|durian');
+  assert.equal(remove.closest('[data-rm]'), remove);
+  const before = 'rutun-price.html?before=remove';
+  context.location.href = before;
+  row.dispatch('click', {
+    target: remove,
+    preventDefault() {},
+    stopPropagation() {}
+  });
+  assert.equal(context.location.href, before, 'remove click never navigates');
+  assert.equal(row.children.length, 0);
+  assert.equal(document.getElementById('watch-status').textContent, vm.runInContext('T.en.watchRemoved', context));
+});
+
+test('watch exposes exact source labels and a distinct seasonal-estimate label', () => {
+  const isolated = loadWatch();
+  const { context, document, localStorage } = isolated;
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([{ p: 'rayong', c: 'durian' }]));
+  vm.runInContext(`
+    state.lang = 'en';
+    LiveData.ok = true;
+    LiveData.map = { 'durian|rayong': { crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14' } };
+    renderWatch();
+  `, context);
+  const source = document.getElementById('watch-row').children[0].querySelector('.watch-source');
+  assert.equal(source.textContent, vm.runInContext("LiveData.label('durian', 'rayong')", context));
+  assert.match(source.textContent, /Real price/);
+
+  vm.runInContext('LiveData.ok = false; renderWatch();', context);
+  const estimateSource = document.getElementById('watch-row').children[0].querySelector('.watch-source');
+  assert.equal(estimateSource.textContent, vm.runInContext('T.en.estimateLabel', context));
+  assert.doesNotMatch(estimateSource.className, /live-src/);
+  assert.notEqual(vm.runInContext("LiveData.label('durian', 'rayong')", context), estimateSource.textContent);
+});
+
+test('watch remove has an explicit 44px target and open action remains a native link', () => {
+  assert.match(stylesSource, /\.watch-remove\s*\{[^}]*min-width\s*:\s*44px[^}]*min-height\s*:\s*44px/s);
+  assert.match(stylesSource, /\.watch-open:focus-visible|a:focus-visible/);
+  assert.match(watchInlineSource, /document\.createElement\('a'\)/);
+  assert.match(watchInlineSource, /document\.createElement\('button'\)/);
 });

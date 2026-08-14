@@ -105,10 +105,11 @@
 
 <main class="wrap" id="main">
   <section id="watch" class="panel" aria-labelledby="watch-title">
-    <h2 id="watch-title" data-i18n="watchTitle">รายการติดตาม</h2>
+    <h1 id="watch-title" data-i18n="watchTitle">รายการติดตาม</h1>
     <p class="sub" id="watch-sub" data-i18n="watchSub"></p>
-    <div class="watch-row" id="watch-row"></div>
-    <p class="watch-empty" id="watch-empty" data-i18n="watchEmpty">ยังไม่มีรายการติดตาม · กดปุ่ม "ติดตามราคานี้" บนคำแนะนำเพื่อเพิ่ม</p>
+    <div class="watch-row" id="watch-row" aria-live="polite"></div>
+    <p class="watch-empty" id="watch-empty" role="status" aria-live="polite" aria-atomic="true" data-i18n="watchEmpty">ยังไม่มีรายการติดตาม · กดปุ่ม "ติดตามราคานี้" บนคำแนะนำเพื่อเพิ่ม</p>
+    <p class="visually-hidden" id="watch-status" role="status" aria-live="polite" aria-atomic="true"></p>
   </section>
 
 </main>
@@ -129,37 +130,64 @@
 
 <script src="assets/app.js"></script>
 <script>
-function trendSvg(cls){
-  if(cls === 'up') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7"/><path d="M9 7h8v8"/></svg>';
-  if(cls === 'down') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 7l10 10"/><path d="M17 9v8H9"/></svg>';
-  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>';
+function watchEntries(){
+  const entries = store.get(WATCH_KEY, []);
+  return Array.isArray(entries) ? entries : [];
+}
+
+function announceWatch(message){
+  const status = $('watch-status');
+  if(status) status.textContent = message;
+  toast(message);
 }
 
 function renderWatch(){
   const t = T[state.lang];
-  const wl = store.get(WATCH_KEY, []);
+  const stored = watchEntries();
+  const wl = stored.filter(x => x && typeof x === 'object'
+    && typeof x.p === 'string' && typeof x.c === 'string'
+    && !!provById(x.p) && !!cropById(x.c));
   const row = $('watch-row');
-  row.innerHTML = '';
+  row.textContent = '';
   $('watch-empty').hidden = wl.length > 0;
   wl.forEach(x => {
     const p = provById(x.p), c = cropById(x.c);
-    if(!p || !c) return;
     const ser = priceSeriesFor(x.c, x.p);
     const last = ser.a[ser.a.length - 1], prev5 = ser.a[ser.a.length - 6];
     const chg = (last - prev5) / prev5;
     const cls = chg > 0.03 ? 'up' : (chg < -0.03 ? 'down' : 'flat');
     const arrow = cls === 'up' ? '↑' : (cls === 'down' ? '↓' : '→');
+    const trendKey = cls === 'up' ? 'nowTrendUp' : (cls === 'down' ? 'nowTrendDown' : 'nowTrendFlat');
     const chip = document.createElement('span');
     chip.className = 'watch-chip';
-    chip.innerHTML = p[state.lang] + ' · ' + c[state.lang] +
-      ' <b class="wp">~' + fmtValFor(last, x.c) + ' ' + c.unit[state.lang] + '</b>' +
-      ' <span class="mini-trend ' + cls + '">' + trendSvg(cls) + '<span class="visually-hidden">' + arrow + '</span></span>' +
-      ' <button data-rm="' + x.p + '|' + x.c + '" aria-label="' + t.del + '">×</button>';
-    chip.addEventListener('click', function(ev){
-      if(ev.target.tagName === 'BUTTON') return;
-      persistCfg({ prov: x.p, crop: x.c });
-      location.href = 'rutun-price.html#verdict-sec';
-    });
+    const open = document.createElement('a');
+    open.className = 'watch-open';
+    open.setAttribute('href', 'rutun-price.html?prov=' + encodeURIComponent(x.p) + '&crop=' + encodeURIComponent(x.c) + '#verdict-sec');
+    const title = document.createElement('span');
+    title.className = 'watch-title';
+    title.textContent = p[state.lang] + ' · ' + c[state.lang];
+    const price = document.createElement('b');
+    price.className = 'wp';
+    price.textContent = '~' + fmtValFor(last, x.c) + ' ' + c.unit[state.lang];
+    const trend = document.createElement('span');
+    trend.className = 'mini-trend ' + cls;
+    trend.setAttribute('aria-label', t[trendKey]);
+    trend.textContent = arrow;
+    const source = document.createElement('span');
+    source.className = 'watch-source';
+    source.textContent = LiveData.label(x.c, x.p) || t.estimateLabel;
+    open.appendChild(title);
+    open.appendChild(price);
+    open.appendChild(trend);
+    open.appendChild(source);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'watch-remove';
+    remove.dataset.rm = x.p + '|' + x.c;
+    remove.setAttribute('aria-label', t.del + ' ' + p[state.lang] + ' · ' + c[state.lang]);
+    remove.textContent = '×';
+    chip.appendChild(open);
+    chip.appendChild(remove);
     row.appendChild(chip);
   });
 }
@@ -170,13 +198,18 @@ document.addEventListener('DOMContentLoaded', function(){
   $('watch-row').addEventListener('click', function(e){
     const rm = e.target.closest('[data-rm]');
     if(!rm) return;
-    e.stopPropagation();
+    if(e.preventDefault) e.preventDefault();
+    if(e.stopPropagation) e.stopPropagation();
     const [p, c] = rm.dataset.rm.split('|');
-    let wl = store.get(WATCH_KEY, []);
-    wl = wl.filter(x => !(x.p === p && x.c === c));
-    store.set(WATCH_KEY, wl);
+    const wl = watchEntries();
+    const next = wl.filter(x => !(x && x.p === p && x.c === c));
+    if(!store.set(WATCH_KEY, next)){
+      renderWatch();
+      announceWatch(T[state.lang].storageDeleteFail);
+      return;
+    }
     renderWatch();
-    toast(T[state.lang].watchRemoved);
+    announceWatch(T[state.lang].watchRemoved);
   });
 
   initHeaderControls(function(){ renderWatch(); });
