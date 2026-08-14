@@ -254,12 +254,17 @@ async function loadRambutan(){
 
 /* ---------- aggregation ---------- */
 let cache = null; // { at, prices, errors }
+let refreshPromise = null;
 
-async function fetchPrices(){
-  const now = Date.now();
-  if(cache && now - cache.at < CACHE_TTL) return cache.prices;
-  if(cache) return cache.prices; // stale-while-refreshing: serve last good snapshot immediately
+function cacheNeedsRefresh(snapshot, now = Date.now()){
+  return !snapshot || now - snapshot.at >= CACHE_TTL;
+}
 
+function snapshotUpdatedAt(snapshot, now = Date.now()){
+  return new Date(snapshot ? snapshot.at : now).toISOString();
+}
+
+async function refreshPrices(){
   const errors = [];
   const prices = [];
 
@@ -298,7 +303,16 @@ async function fetchPrices(){
   errors.push.apply(errors, bot.errors);
 
   cache = { at: Date.now(), prices, errors };
-  return prices;
+  return cache;
+}
+
+async function fetchPrices(){
+  if(!cacheNeedsRefresh(cache)) return cache.prices;
+  if(!refreshPromise){
+    refreshPromise = refreshPrices().finally(() => { refreshPromise = null; });
+  }
+  const snapshot = await refreshPromise;
+  return snapshot.prices;
 }
 
 /* ---------- HTTP handler (Vercel) ---------- */
@@ -324,7 +338,7 @@ module.exports = async function handler(req, res){
     return res.status(200).json({
       ok: true,
       source: 'data.go.th (CKAN) + ธนาคารแห่งประเทศไทย',
-      updated: new Date().toISOString(),
+      updated: snapshotUpdatedAt(cache),
       count: prices.length,
       errors: (cache && cache.errors) || [],
       prices
@@ -338,5 +352,6 @@ module.exports = async function handler(req, res){
 module.exports.fetchPrices = fetchPrices;
 module.exports._internals = {
   parseBotTable, normalizeBot, datastoreAll, lastByYear, lastByMonth, thMonthIdx, num,
+  cacheNeedsRefresh, snapshotUpdatedAt,
   SOURCES, BOT_REPORTS
 };

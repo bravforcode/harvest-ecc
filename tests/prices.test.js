@@ -2,7 +2,7 @@
 'use strict';
 const assert = require('assert');
 const { _internals } = require('../api/prices.js');
-const { parseBotTable, normalizeBot, lastByYear, lastByMonth, thMonthIdx, num, BOT_REPORTS } = _internals;
+const { parseBotTable, normalizeBot, lastByYear, lastByMonth, thMonthIdx, num, BOT_REPORTS, cacheNeedsRefresh, snapshotUpdatedAt } = _internals;
 const R491 = BOT_REPORTS.find(r => r.id === 491);
 const R997 = BOT_REPORTS.find(r => r.id === 997);
 const R89 = BOT_REPORTS.find(r => r.id === 89);
@@ -71,5 +71,13 @@ ok('thMonthIdx ธันวาคม (with space) → 11', thMonthIdx('ธัน
 ok('thMonthIdx unknown → -1', thMonthIdx('มกรร') === -1);
 ok('num parses 7,061.1 → 7061.1', num('7,061.1') === 7061.1);
 ok('num ignores - (missing)', num('-') === null);
+
+console.log('cache freshness + provenance:');
+const snapshotAt = Date.parse('2026-08-15T12:34:56.789Z');
+ok('fresh snapshot is reusable before TTL', cacheNeedsRefresh({ at: snapshotAt }, snapshotAt + 59999) === false);
+ok('snapshot at TTL requests a refresh', cacheNeedsRefresh({ at: snapshotAt }, snapshotAt + 60000) === true);
+ok('missing snapshot requests an initial load', cacheNeedsRefresh(null, snapshotAt) === true);
+ok('updated uses cached snapshot timestamp', snapshotUpdatedAt({ at: snapshotAt }, snapshotAt + 9999) === '2026-08-15T12:34:56.789Z');
+ok('updated uses current time only when creating a fresh snapshot', snapshotUpdatedAt(null, snapshotAt) === '2026-08-15T12:34:56.789Z');
 
 console.log('\nprices.test.js: ' + n + ' checks OK');
