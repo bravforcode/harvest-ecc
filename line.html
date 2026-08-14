@@ -9,7 +9,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>บอท LINE | Harvest Trend</title>
-<meta name="description" content="เพิ่มเพื่อน LINE OA ของ Harvest Trend แล้วส่งข้อความ &quot;ราคา ระยอง ทุเรียน&quot; เพื่อรับคำแนะนำจังหวะขายทันที" data-i18n-meta="metaDescLine">
+<meta name="description" content="ทดลองคำสั่งบอท LINE จำลองของ Harvest Trend และตรวจสอบสถานะการตั้งค่า LINE OA" data-i18n-meta="metaDescLine">
 <meta name="keywords" content="line bot, line oa, ราคาพืชผล, ราคาทุเรียน, Harvest Trend, รู้ทันราคา, 77 จังหวัด, ราคาหน้าสวน">
 <meta name="author" content="Harvest Trend">
 <meta name="robots" content="index, follow">
@@ -19,10 +19,10 @@
 <meta property="og:type" content="website">
 <meta property="og:locale" content="th_TH">
 <meta property="og:title" content="Harvest Trend · บอท LINE ตรวจราคาพืชผล" data-i18n-meta="docTitleLine">
-<meta property="og:description" content="ส่ง &quot;ราคา ระยอง ทุเรียน&quot; ใน LINE รับคำแนะนำจังหวะขายทันที ฟรี" data-i18n-meta="metaDescLine">
+<meta property="og:description" content="ทดลองคำสั่งบอท LINE จำลองของ Harvest Trend และตรวจสอบสถานะการตั้งค่า LINE OA" data-i18n-meta="metaDescLine">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Harvest Trend · บอท LINE" data-i18n-meta="docTitleLine">
-<meta name="twitter:description" content="ส่ง &quot;ราคา ระยอง ทุเรียน&quot; ใน LINE รับคำแนะนำจังหวะขายทันที ฟรี" data-i18n-meta="metaDescLine">
+<meta name="twitter:description" content="ทดลองคำสั่งบอท LINE จำลองของ Harvest Trend และตรวจสอบสถานะการตั้งค่า LINE OA" data-i18n-meta="metaDescLine">
 <meta property="og:image" content="assets/og-image.png">
 <meta name="twitter:image" content="assets/og-image.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,7 +39,7 @@
   "name": "บอท LINE | Harvest Trend",
   "url": "line.html",
   "inLanguage": ["th", "en"],
-  "description": "เพิ่มเพื่อน LINE OA ของ Harvest Trend แล้วส่งข้อความ \"ราคา ระยอง ทุเรียน\" เพื่อรับคำแนะนำจังหวะขายทันที",
+  "description": "ทดลองคำสั่งบอท LINE จำลองของ Harvest Trend และตรวจสอบสถานะการตั้งค่า LINE OA",
   "isPartOf": {
     "@type": "WebSite",
     "name": "Harvest Trend · รู้ทันราคา",
@@ -97,10 +97,11 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.9 8.9 0 0 1-3.6-.7L3 20l1-4.4A8.4 8.4 0 1 1 21 11.5z"/></svg>
       </span>
       <div>
-        <h2 id="line-h" data-i18n="lineTitle">บอท LINE · gracia</h2>
-        <p class="sub" data-i18n="lineSub">ตรวจราคาพืชผลและรับคำแนะนำจังหวะขายใน LINE — ไม่ต้องเปิดเว็บ ไม่ต้องติดตั้งแอป</p>
+        <h1 id="line-h" data-i18n="lineTitle">บอท LINE · gracia (เดโม)</h1>
+        <p class="sub" data-i18n="lineSub">ทดลองคำสั่งบอทจำลองบนเว็บ และดูสถานะการตั้งค่า LINE OA — ไม่ต้องมี LINE</p>
       </div>
-      <span class="st-badge wait" id="line-status" data-i18n="lineStatusCheck">กำลังตรวจสอบสถานะ…</span>
+      <span class="st-badge wait" id="line-status" role="status" aria-live="polite" aria-atomic="true" data-i18n="lineStatusCheck">กำลังตรวจสอบสถานะ…</span>
+      <button class="btn btn-ghost lb-btn" id="line-status-retry" type="button" data-i18n="lineStatusRetry" hidden>ลองตรวจสอบอีกครั้ง</button>
     </div>
     <div class="mock-banner" role="note">
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none"/></svg>
@@ -120,18 +121,19 @@
   </section>
 
   <section class="panel" aria-labelledby="add-h">
-    <h2 id="add-h" data-i18n="addTitle">วิธีเพิ่มเพื่อน</h2>
+    <h2 id="add-h" data-i18n="addTitle">วิธีเพิ่มเพื่อนเมื่อ LINE OA พร้อม</h2>
     <div class="line-add-grid">
       <div class="qr-box" id="qr-box">
-        <div class="qr-placeholder" id="qr-placeholder" hidden>
+        <div class="qr-placeholder" id="qr-placeholder">
           <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14h1M14 20h1M18 18h3v3h-3z"/></svg>
-          <span data-i18n="qrGen">กำลังสร้าง QR…</span>
+          <span id="qr-state" data-i18n="lineOaNotConfigured">LINE OA ยังไม่ได้ตั้งค่าหรือยืนยัน</span>
+          <small id="qr-state-detail" data-i18n="lineOaNotConfiguredBody">ยังไม่มีบัญชีจริงหรือ QR ที่ยืนยันแล้วสำหรับหน้านี้ · ใช้เดโมแชตด้านบนได้โดยไม่ต้องมี LINE</small>
         </div>
       </div>
-      <ol class="steps">
+      <ol class="steps" id="line-steps" hidden>
         <li data-i18n-html="step1"><b>เปิด LINE</b> แล้วกดแท็บ "เพิ่มเพื่อน" (Add friends)</li>
-        <li data-i18n-html="step2">สแกน QR ด้านซ้าย หรือค้นหา ID <b>@441sptre</b> (ชื่อบอท gracia)</li>
-        <li data-i18n-html="step3">กดเพิ่มเพื่อน แล้วส่งข้อความ <code>"ราคา ระยอง ทุเรียน"</code> เพื่อเริ่มใช้งาน</li>
+        <li id="line-step-2" data-i18n-html="step2Unavailable">ขั้นตอนเพิ่มเพื่อนจะเปิดใช้เมื่อมี LINE OA ID ที่ตั้งค่าและยืนยันแล้ว</li>
+        <li id="line-step-3" data-i18n-html="step3Unavailable">ระหว่างนี้ใช้เดโมแชตด้านบนเพื่อทดลองคำสั่งได้ โดยไม่ต้องมี LINE</li>
       </ol>
     </div>
   </section>
@@ -170,7 +172,7 @@
   <section class="panel" aria-labelledby="faq-h">
     <h2 id="faq-h" data-i18n="faqTitle">คำถามที่พบบ่อย</h2>
     <div class="prose">
-      <p data-i18n-html="faq1"><b>ใช้ฟรีไหม?</b> ฟรี ไม่ต้องสมัครสมาชิก แค่เพิ่มเพื่อนบอทใน LINE แล้วส่งข้อความได้เลย</p>
+      <p data-i18n-html="faq1"><b>ใช้งาน LINE OA ได้หรือยัง?</b> ขณะนี้ยังไม่มี LINE OA ที่ตั้งค่าและยืนยันแล้ว · ใช้เดโมแชตด้านบนเพื่อทดลองคำสั่งได้โดยไม่ต้องมี LINE</p>
       <p data-i18n-html="faq2"><b>ราคาที่บอทตอบเป็นราคาจริงไหม?</b> ไม่ใช่ — เป็นข้อมูลจำลอง (mock) จากแบบจำลองฤดูกาล เช่นเดียวกับเว็บไซต์ เพื่อทดลองใช้ก่อนเชื่อมข้อมูลจริง</p>
       <p data-i18n-html="faq3"><b>รายงานราคาที่ส่งไปเก็บที่ไหน?</b> ต้นแบบเก็บชั่วคราวในหน่วยความจำเซิร์ฟเวอร์ (หายเมื่อรีสตาร์ท) เวอร์ชันจริงจะบันทึกลงฐานข้อมูลถาวร</p>
     </div>
@@ -194,8 +196,15 @@
 
 <script src="assets/app.js"></script>
 <script>
-/* ===== LINE OA ID (ใช้สร้าง QR + ลิงก์เพิ่มเพื่อน) ===== */
-var LINE_OA_ID = '@441sptre';
+/* ===== LINE OA config (only a verified deployment config may enable QR) ===== */
+function getVerifiedLineOaId(){
+  var config = typeof window !== 'undefined' ? window.HARVEST_LINE_OA_CONFIG : null;
+  if(!config || config.verified !== true || typeof config.id !== 'string') return '';
+  var raw = config.id.trim().replace(/^@/, '');
+  if(!raw || !/^[A-Za-z0-9._-]+$/.test(raw)) return '';
+  return '@' + raw;
+}
+var LINE_OA_ID = getVerifiedLineOaId();
 
 var lineStatusKey = 'lineStatusCheck';
 function applyLineStatus(){
@@ -204,15 +213,40 @@ function applyLineStatus(){
 }
 function renderLineStatus(){
   var badge = $('line-status');
-  fetch('api/line-webhook', { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(d){
-    lineStatusKey = d.status === 'ok' ? 'lineStatusOk' : 'lineStatusPrep';
-    badge.className = 'st-badge ' + (d.status === 'ok' ? 'ok' : 'wait');
+  var retry = $('line-status-retry');
+  if(!badge) return Promise.resolve();
+  lineStatusKey = 'lineStatusCheck';
+  badge.className = 'st-badge wait';
+  applyLineStatus();
+  if(retry) retry.hidden = true;
+  return fetch('api/line-webhook', { cache: 'no-store' }).then(function(r){
+    if(!r || r.ok === false) throw new Error('line status request failed');
+    return r.json();
+  }).then(function(d){
+    lineStatusKey = d && d.status === 'ok'
+      ? (LINE_OA_ID ? 'lineStatusOk' : 'lineStatusNotConfigured')
+      : (d && d.status === 'not-configured' ? 'lineStatusNotConfigured' : 'lineStatusPrep');
+    badge.className = 'st-badge ' + (lineStatusKey === 'lineStatusOk' ? 'ok' : 'wait');
     applyLineStatus();
   }).catch(function(){
     lineStatusKey = 'lineStatusFail';
     badge.className = 'st-badge wait';
     applyLineStatus();
+    if(retry) retry.hidden = false;
   });
+}
+function applyLineSetupCopy(){
+  var steps = $('line-steps');
+  if(!steps) return;
+  if(!LINE_OA_ID){
+    steps.hidden = true;
+    return;
+  }
+  steps.hidden = false;
+  var step2 = $('line-step-2');
+  var step3 = $('line-step-3');
+  if(step2) step2.innerHTML = T[state.lang].step2Configured.replace('{id}', LINE_OA_ID);
+  if(step3) step3.innerHTML = T[state.lang].step3Configured;
 }
 function renderQr(){
   var box = $('qr-box');
@@ -220,15 +254,41 @@ function renderQr(){
   var ph = $('qr-placeholder');
   if(!LINE_OA_ID){
     if(ph) ph.hidden = false;
+    applyLineSetupCopy();
     return;
   }
   var clean = LINE_OA_ID.replace(/^@/, '');
   var link = 'https://line.me/R/ti/p/@' + encodeURIComponent(clean);
   var t = T[state.lang];
-  box.innerHTML =
-    '<img class="qr-img" src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=' + encodeURIComponent(link) + '" alt="' + t.qrAlt.replace('{id}', LINE_OA_ID) + '" width="220" height="220">' +
-    '<a class="btn btn-forest lb-btn" href="' + link + '" target="_blank" rel="noopener">' + t.addBtn + '</a>' +
-    '<span class="qr-id">LINE ID: ' + LINE_OA_ID + '</span>';
+  box.innerHTML = '';
+  var img = document.createElement('img');
+  img.className = 'qr-img';
+  img.setAttribute('src', 'https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=' + encodeURIComponent(link));
+  img.setAttribute('alt', t.qrAlt.replace('{id}', LINE_OA_ID));
+  img.setAttribute('width', '220');
+  img.setAttribute('height', '220');
+  img.addEventListener('error', function(){
+    img.hidden = true;
+    var error = document.createElement('span');
+    error.className = 'qr-error';
+    error.setAttribute('role', 'status');
+    error.setAttribute('aria-live', 'polite');
+    error.textContent = T[state.lang].qrError;
+    box.appendChild(error);
+  });
+  var add = document.createElement('a');
+  add.className = 'btn btn-forest lb-btn';
+  add.setAttribute('href', link);
+  add.setAttribute('target', '_blank');
+  add.setAttribute('rel', 'noopener');
+  add.textContent = t.addBtn;
+  var id = document.createElement('span');
+  id.className = 'qr-id';
+  id.textContent = 'LINE ID: ' + LINE_OA_ID;
+  box.appendChild(img);
+  box.appendChild(add);
+  box.appendChild(id);
+  applyLineSetupCopy();
 }
 
 /* ===== demo chat (mockup LINE conversation) ===== */
@@ -239,7 +299,10 @@ var chatDemo = {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ demo: true, text: text })
-    }).then(function(r){ return r.json(); });
+    }).then(function(r){
+      if(!r || r.ok === false) throw new Error('line demo request failed');
+      return r.json();
+    });
   }
 };
 
@@ -319,30 +382,82 @@ function renderChips(quickReply){
     b.textContent = it.action.label;
     b.addEventListener('click', function(){ sendChat(it.action.text); });
     row.appendChild(b);
+    if(chatBusy) UI.setButtonState(b, 'busy');
   });
 }
+var chatBusy = false;
+var chatInputWasDisabled = false;
+function setChatBusy(busy){
+  chatBusy = busy;
+  var input = $('chat-input');
+  var send = $('chat-send');
+  var chat = $('chat');
+  var chips = $('chat-chips');
+  if(busy){
+    if(input){ chatInputWasDisabled = !!input.disabled; input.disabled = true; }
+    if(send) UI.setButtonState(send, 'busy');
+  }else{
+    if(send) UI.setButtonState(send, 'idle');
+    if(input) input.disabled = chatInputWasDisabled;
+  }
+  if(chat){
+    Array.prototype.forEach.call(chat.querySelectorAll('button'), function(button){
+      UI.setButtonState(button, busy ? 'busy' : 'idle');
+    });
+  }
+  if(chips){
+    Array.prototype.forEach.call(chips.querySelectorAll('button'), function(button){
+      UI.setButtonState(button, busy ? 'busy' : 'idle');
+    });
+  }
+}
+function addRetryMsg(message, text){
+  var d = document.createElement('div');
+  d.className = 'msg msg-bot';
+  d.appendChild(textBlock(message));
+  var retry = document.createElement('button');
+  retry.className = 'btn btn-ghost lb-btn chat-retry';
+  retry.type = 'button';
+  retry.textContent = T[state.lang].demoRetry;
+  retry.addEventListener('click', function(){
+    if(chatBusy) return;
+    d.remove();
+    sendChat(text);
+  });
+  d.appendChild(retry);
+  $('chat').appendChild(d);
+  chatScroll();
+}
 function sendChat(text){
-  if(!text || !text.trim()) return;
+  var clean = String(text || '').trim();
+  if(chatBusy || !clean) return null;
   $('chat-input').value = '';
-  renderChips(null);
-  addUserMsg(text.trim());
+  addUserMsg(clean);
   var busy = document.createElement('div');
   busy.className = 'msg msg-bot busy';
   busy.textContent = T[state.lang].typing;
   $('chat').appendChild(busy);
   chatScroll();
-  chatDemo.send(text.trim()).then(function(d){
+  setChatBusy(true);
+  var request;
+  try{ request = chatDemo.send(clean); }
+  catch(e){ request = Promise.reject(e); }
+  return Promise.resolve(request).then(function(d){
     busy.remove();
-    if(d && d.messages){
+    if(d && Array.isArray(d.messages) && d.messages.length){
       d.messages.forEach(addBotMsg);
       var last = d.messages[d.messages.length - 1];
       if(last && last.quickReply) renderChips(last.quickReply);
     }else{
-      addBotMsg({ type:'text', text:T[state.lang].demoNoBackend });
+      addRetryMsg(T[state.lang].demoNoBackend, clean);
     }
+    setChatBusy(false);
+    return d;
   }).catch(function(){
     busy.remove();
-    addBotMsg({ type:'text', text:T[state.lang].demoFail });
+    addRetryMsg(T[state.lang].demoFail, clean);
+    setChatBusy(false);
+    return null;
   });
 }
 
@@ -355,6 +470,12 @@ document.addEventListener('DOMContentLoaded', function(){
 
   // demo chat: welcome + input wiring
   addBotMsg({ type:'text', text:T[state.lang].welcome });
+  $('line-status-retry').addEventListener('click', function(){
+    var button = this;
+    if(button.disabled) return;
+    UI.setButtonState(button, 'busy');
+    renderLineStatus().then(function(){ UI.setButtonState(button, 'idle'); });
+  });
   $('chat-send').addEventListener('click', function(){ sendChat($('chat-input').value); });
   $('chat-input').addEventListener('keydown', function(ev){
     if(ev.key === 'Enter'){ ev.preventDefault(); sendChat(this.value); }

@@ -16,6 +16,8 @@ const reportSource = fs.readFileSync(__dirname + '/../report.html', 'utf8');
 const reportInlineSource = reportSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const watchSource = fs.readFileSync(__dirname + '/../watch.html', 'utf8');
 const watchInlineSource = watchSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const lineSource = fs.readFileSync(__dirname + '/../line.html', 'utf8');
+const lineInlineSource = lineSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 const stylesSource = fs.readFileSync(__dirname + '/../assets/styles.css', 'utf8');
 
 function makeClassList(owner) {
@@ -432,6 +434,70 @@ function loadChart() {
   return loaded;
 }
 
+function loadLine(fetchHandler, lineConfig) {
+  const loaded = loadApp();
+  const { context, document } = loaded;
+  document.body = makeElement('body');
+  const domReadyHandlers = [];
+  document.addEventListener = (name, handler) => {
+    if (name === 'DOMContentLoaded') domReadyHandlers.push(handler);
+  };
+  const append = (parent, tag, id, className = '') => {
+    const node = parent.appendChild(makeElement(tag, className));
+    if (id) {
+      node.id = id;
+      document.byId.set(id, node);
+    }
+    return node;
+  };
+  const main = document.register(makeElement('main'), 'main');
+  main.id = 'main';
+  document.body.appendChild(main);
+  document.body.firstElementChild = main;
+
+  const statusPanel = append(main, 'section');
+  const lineHead = append(statusPanel, 'div', null, 'line-head');
+  const status = append(lineHead, 'span', 'line-status', 'st-badge wait');
+  status.dataset.i18n = 'lineStatusCheck';
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  status.setAttribute('aria-atomic', 'true');
+  const statusRetry = append(lineHead, 'button', 'line-status-retry', 'btn btn-ghost lb-btn');
+  statusRetry.dataset.i18n = 'lineStatusRetry';
+  statusRetry.hidden = true;
+
+  const chatPanel = append(main, 'section');
+  append(chatPanel, 'div', 'chat');
+  const inputRow = append(chatPanel, 'div', null, 'chat-input-row');
+  append(inputRow, 'input', 'chat-input');
+  append(inputRow, 'button', 'chat-send', 'btn btn-forest');
+  append(chatPanel, 'div', 'chat-chips');
+
+  const addPanel = append(main, 'section');
+  const qrBox = append(addPanel, 'div', 'qr-box');
+  const qrPlaceholder = append(qrBox, 'div', 'qr-placeholder', 'qr-placeholder');
+  append(qrPlaceholder, 'span', 'qr-state').dataset.i18n = 'lineOaNotConfigured';
+  append(qrPlaceholder, 'small', 'qr-state-detail').dataset.i18n = 'lineOaNotConfiguredBody';
+  const steps = append(addPanel, 'ol', 'line-steps', 'steps');
+  steps.hidden = true;
+  append(steps, 'li', 'line-step-1').dataset.i18n = 'step1';
+  append(steps, 'li', 'line-step-2').dataset.i18nHtml = 'step2Unavailable';
+  append(steps, 'li', 'line-step-3').dataset.i18nHtml = 'step3Unavailable';
+  append(main, 'div', 'toast');
+
+  context.window.HARVEST_LINE_OA_CONFIG = lineConfig;
+  context.fetch = fetchHandler || (async (_url, options = {}) => options.method === 'POST'
+    ? { ok: true, async json() { return { ok: true, messages: [{ type: 'text', text: 'demo response' }] }; } }
+    : { ok: true, async json() { return { status: 'not-configured' }; } });
+  vm.runInContext(lineInlineSource, context, { filename: 'line.html:inline' });
+  loaded.dispatchDomReady = () => domReadyHandlers.forEach(handler => handler());
+  return loaded;
+}
+
+function jsonResponse(payload, ok = true) {
+  return { ok, async json() { return payload; } };
+}
+
 function registerLiveSurface(loaded) {
   const { document } = loaded;
   const rec = document.register(makeElement('article', 'rec-card'));
@@ -512,6 +578,143 @@ test('UI.scrollTo honors reduced motion and starts at the element', () => {
   assert.equal(element.scrollOptions.behavior, 'smooth');
   assert.equal(element.scrollOptions.block, 'start');
   assert.doesNotThrow(() => context.UI.scrollTo(null));
+});
+
+test('LINE page has one primary heading, atomic status semantics, and gates unverified OA setup', async () => {
+  assert.equal((lineSource.match(/<h1\b/g) || []).length, 1, 'LINE page keeps one h1');
+  assert.match(lineSource, /<h1[^>]*id="line-h"/);
+  assert.match(lineSource, /<h2\b/);
+  const statusTag = lineSource.match(/<span[^>]*id="line-status"[^>]*>/)?.[0] || '';
+  assert.match(statusTag, /role="status"/);
+  assert.match(statusTag, /aria-live="polite"/);
+  assert.match(statusTag, /aria-atomic="true"/);
+  assert.doesNotMatch(lineSource, /@[0-9]{5,}/);
+  assert.doesNotMatch(appSource, /@[0-9]{5,}/);
+  assert.match(lineSource, /HARVEST_LINE_OA_CONFIG/);
+  assert.match(lineSource, /id="line-steps"[^>]*hidden/);
+
+  const isolated = loadLine();
+  isolated.dispatchDomReady();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const { context, document } = isolated;
+  const qrBox = document.getElementById('qr-box');
+  assert.equal(qrBox.querySelector('img'), null, 'unverified setup never creates an external QR');
+  assert.equal(document.getElementById('qr-placeholder').hidden, false);
+  assert.equal(document.getElementById('line-steps').hidden, true);
+  assert.equal(document.getElementById('qr-state').textContent, vm.runInContext('T.th.lineOaNotConfigured', context));
+  assert.match(document.getElementById('qr-state-detail').textContent, /LINE OA|เดโม/);
+});
+
+test('LINE status failure is retryable and transitions to the returned status', async () => {
+  let statusCalls = 0;
+  const isolated = loadLine((url, options = {}) => {
+    if (options.method === 'POST') return Promise.resolve(jsonResponse({ ok: true, messages: [{ type: 'text', text: 'ok' }] }));
+    statusCalls += 1;
+    if (statusCalls === 1) return Promise.reject(new Error('missing endpoint'));
+    return Promise.resolve(jsonResponse({ status: 'ok' }));
+  }, { verified: true, id: 'status-demo' });
+  isolated.dispatchDomReady();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const { document } = isolated;
+  const status = document.getElementById('line-status');
+  const retry = document.getElementById('line-status-retry');
+  assert.equal(status.textContent, 'ไม่สามารถเช็กสถานะได้');
+  assert.equal(retry.hidden, false);
+
+  retry.dispatch('click', { target: retry });
+  assert.equal(retry.dataset.uiState, 'busy');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(status.textContent, 'พร้อมใช้งาน');
+  assert.equal(retry.hidden, true);
+  assert.equal(retry.dataset.uiState, 'idle');
+});
+
+test('LINE demo locks send, Enter, quick replies, and retry controls until failure or success', async () => {
+  const requests = [];
+  const isolated = loadLine((url, options = {}) => {
+    if (options.method !== 'POST') return Promise.resolve(jsonResponse({ status: 'not-configured' }));
+    return new Promise((resolve, reject) => requests.push({ resolve, reject }));
+  });
+  isolated.dispatchDomReady();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const { context, document } = isolated;
+  vm.runInContext(`renderChips({ items: [{ action: { label: 'Again', text: 'help' } }] });`, context);
+  const quick = document.getElementById('chat-chips').children[0];
+  const send = document.getElementById('chat-send');
+  const input = document.getElementById('chat-input');
+
+  quick.dispatch('click', { target: quick });
+  assert.equal(requests.length, 1);
+  assert.equal(send.dataset.uiState, 'busy');
+  assert.equal(send.disabled, true);
+  assert.equal(input.disabled, true);
+  assert.equal(quick.disabled, true);
+  assert.equal(document.getElementById('chat').querySelector('.busy') !== null, true);
+
+  input.value = 'duplicate from Enter';
+  let prevented = false;
+  input.dispatch('keydown', { key: 'Enter', preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(requests.length, 1, 'Enter cannot start a second request while busy');
+
+  requests[0].reject(new Error('offline'));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(send.dataset.uiState, 'idle');
+  assert.equal(send.disabled, false);
+  assert.equal(input.disabled, false);
+  assert.equal(quick.disabled, false);
+  assert.match(document.getElementById('chat').querySelector('.chat-retry').textContent, /ลอง.*อีกครั้ง/);
+  assert.ok([...document.getElementById('chat').querySelectorAll('.msg-text')].some(node => /backend|ยังไม่มีคำตอบ|ไม่สามารถ/.test(node.textContent)));
+
+  quick.dispatch('click', { target: quick });
+  assert.equal(requests.length, 2);
+  assert.equal(send.dataset.uiState, 'busy');
+  assert.equal(quick.disabled, true);
+  requests[1].resolve(jsonResponse({ ok: true, messages: [{ type: 'text', text: 'success response' }] }));
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(send.dataset.uiState, 'idle');
+  assert.equal(send.disabled, false);
+  assert.equal(input.disabled, false);
+  assert.equal(document.getElementById('chat-chips').children[0]?.disabled, false);
+  assert.ok([...document.getElementById('chat').querySelectorAll('.msg-text')].some(node => /success response/.test(node.textContent)));
+});
+
+test('LINE demo treats a response without messages as no-backend and offers a localized retry', async () => {
+  const isolated = loadLine((url, options = {}) => options.method === 'POST'
+    ? Promise.resolve(jsonResponse({ ok: true }))
+    : Promise.resolve(jsonResponse({ status: 'not-configured' })));
+  isolated.dispatchDomReady();
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const { context, document } = isolated;
+  const promise = context.sendChat('help');
+  await promise;
+  const chat = document.getElementById('chat');
+  assert.ok([...chat.querySelectorAll('.msg-text')].some(node => /backend|ยังไม่มีคำตอบ/i.test(node.textContent)));
+  assert.ok(chat.querySelector('.chat-retry'), 'missing backend response offers retry');
+  assert.equal(chat.querySelector('.flex-card'), null, 'no successful bot card is fabricated');
+  assert.equal(document.getElementById('chat-send').disabled, false);
+});
+
+test('verified LINE OA config alone enables QR, preserves link semantics, and reports QR failure', () => {
+  const isolated = loadLine(undefined, { verified: true, id: '@verified-demo' });
+  isolated.dispatchDomReady();
+  const { context, document } = isolated;
+  const qrBox = document.getElementById('qr-box');
+  const image = qrBox.querySelector('img');
+  const link = qrBox.querySelector('a');
+  assert.ok(image);
+  assert.ok(link);
+  assert.equal(image.getAttribute('alt'), vm.runInContext("T.th.qrAlt.replace('{id}', LINE_OA_ID)", context));
+  assert.equal(link.getAttribute('target'), '_blank');
+  assert.equal(link.getAttribute('rel'), 'noopener');
+  assert.match(link.getAttribute('href'), /line\.me\/R\/ti\/p\/@verified-demo/);
+  assert.equal(document.getElementById('line-steps').hidden, false);
+  assert.match(document.getElementById('line-step-2').innerHTML, /@verified-demo/);
+
+  image.dispatch('error', { target: image });
+  assert.equal(image.hidden, true);
+  assert.equal(qrBox.querySelector('.qr-error').textContent, vm.runInContext('T.th.qrError', context));
+  assert.equal(qrBox.querySelector('a'), link, 'QR error keeps the verified add-friend target');
 });
 
 test('chart keeps heading hierarchy and exposes exact table data without hover', () => {

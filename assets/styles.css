@@ -731,3 +731,10 @@ button:not(.rep-del):not(.watch-chip button){min-height:44px;}
   display:grid;place-items:center;flex:none;font-size:18px;font-weight:700;line-height:1;
 }
 .watch-chip .watch-remove:hover{background:var(--clay-soft);color:var(--clay);}
+
+/* ---------- Task 6 LINE truth + request feedback (additive, existing tokens only) ---------- */
+.line-head h1{margin:0 0 2px;}
+.qr-placeholder small{font-size:11.5px;line-height:1.6;color:var(--moss);}
+.qr-error{font-size:12px;line-height:1.6;color:var(--clay);text-align:center;}
+.chat-retry{margin-top:2px;}
+.chat-input-row input:disabled{opacity:.62;cursor:not-allowed;}
