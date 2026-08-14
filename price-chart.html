@@ -314,7 +314,7 @@ function drawChartSVG(s, sg){
   }
   const CURM = todayInfo().m;
   for(let i = 0; i < N; i++){
-    const w = CUR_WEEK - 25 + i;
+    const w = modelWeekNumber(CUR_WEEK - 25 + i);
     const m = Math.min(12, Math.max(1, Math.floor(((w - 1) % 52) / 4.33) + 1));
     if(m === 1 || w % 4 === 0){
       out += '<text x="' + X(i) + '" y="' + (H - 18) + '" text-anchor="middle">' + t.monthsShort[m - 1] + '</text>';
@@ -380,7 +380,7 @@ function drawChartSVG(s, sg){
     gl.setAttribute('y1', cs.PT); gl.setAttribute('y2', cs.H - cs.PB);
     gl.setAttribute('opacity', 1);
     const t = T[state.lang];
-    const w = CUR_WEEK - 25 + idx;
+    const w = modelWeekNumber(CUR_WEEK - 25 + idx);
     const m = Math.min(12, Math.max(1, Math.floor(((w - 1) % 52) / 4.33) + 1));
     tip.innerHTML = '<span class="tp-t">' + t.monthsShort[m - 1] + ' · ' + t.wk + ' ' + w + '</span><br>~' + fmtVal(v) + ' ' + t.baht;
     tip.style.opacity = 1;
@@ -400,7 +400,7 @@ function drawChartSVG(s, sg){
     let idx = Math.round((x - cs.PL) / ((cs.W - cs.PL - cs.PR) / (cs.N - 1)));
     idx = Math.max(0, Math.min(cs.N - 1, idx));
     const t2 = T[state.lang];
-    const w = CUR_WEEK - 25 + idx;
+    const w = modelWeekNumber(CUR_WEEK - 25 + idx);
     const m = Math.min(12, Math.max(1, Math.floor(((w - 1) % 52) / 4.33) + 1));
     const v = idx < cs.actN ? cs.d.a[idx] : cs.d.f[idx - cs.actN];
     const gx = cs.X(idx), gy = cs.Y(v);
@@ -504,8 +504,8 @@ function renderTable(){
   const tb = document.querySelector('#price-table tbody');
   tb.innerHTML = '';
   const items = [];
-  for(let i = 0; i < s.a.length; i++) items.push({ w: CUR_WEEK - 25 + i, v: s.a[i], f: false });
-  for(let i = 0; i < s.f.length; i++) items.push({ w: CUR_WEEK + 1 + i, v: s.f[i], f: true });
+  for(let i = 0; i < s.a.length; i++) items.push({ w: modelWeekNumber(CUR_WEEK - 25 + i), v: s.a[i], f: false });
+  for(let i = 0; i < s.f.length; i++) items.push({ w: modelWeekNumber(CUR_WEEK + 1 + i), v: s.f[i], f: true });
   let prevV = null;
   items.forEach(function(it){
     const m = Math.min(12, Math.max(1, Math.floor(((it.w - 1) % 52) / 4.33) + 1));
@@ -543,11 +543,12 @@ function exportCSV(){
   const t = T[state.lang], s = signals().series;
   const rows = [[t.tblWeek, t.tblMonth, t.tblPrice, t.tblType]];
   function add(w, v, ty){
+    w = modelWeekNumber(w);
     const m = Math.min(12, Math.max(1, Math.floor(((w - 1) % 52) / 4.33) + 1));
     rows.push([w, t.monthsShort[m - 1], v.toFixed(2), ty]);
   }
-  for(let i = 0; i < s.a.length; i++) add(CUR_WEEK - 25 + i, s.a[i], t.tblHist);
-  for(let i = 0; i < s.f.length; i++) add(CUR_WEEK + 1 + i, s.f[i], t.tblFore);
+  for(let i = 0; i < s.a.length; i++) add(modelWeekNumber(CUR_WEEK - 25 + i), s.a[i], t.tblHist);
+  for(let i = 0; i < s.f.length; i++) add(modelWeekNumber(CUR_WEEK + 1 + i), s.f[i], t.tblFore);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map(r => r.join(',')).join('\n')], { type: 'text/csv;charset=utf-8' }));
   a.download = 'price-' + state.crop + '-' + state.prov + '.csv';
@@ -564,16 +565,18 @@ function shareChart(){
   try{
     pending = shareVerdict();
   }catch(error){
-    UI.setButtonState(btn, 'error');
-    return Promise.resolve({ ok: false, error: error });
+    const cancelled = shareWasCancelled(error);
+    UI.setButtonState(btn, cancelled ? 'idle' : 'error');
+    return Promise.resolve({ ok: false, cancelled: cancelled, error: error });
   }
   return Promise.resolve(pending).then(function(result){
     const outcome = result || { ok: true };
-    UI.setButtonState(btn, outcome.ok === false ? 'error' : 'idle');
+    UI.setButtonState(btn, outcome.ok === false && !outcome.cancelled ? 'error' : 'idle');
     return outcome;
   }, function(error){
-    UI.setButtonState(btn, 'error');
-    return { ok: false, error: error };
+    const cancelled = shareWasCancelled(error);
+    UI.setButtonState(btn, cancelled ? 'idle' : 'error');
+    return { ok: false, cancelled: cancelled, error: error };
   });
 }
 

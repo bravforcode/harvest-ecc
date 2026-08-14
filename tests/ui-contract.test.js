@@ -49,7 +49,7 @@ function makeElement(tag = 'div', className = '') {
       this.listeners[name].push(handler);
     },
     dispatch(name, event) {
-      (this.listeners[name] || []).forEach(handler => handler(event));
+      (this.listeners[name] || []).forEach(handler => handler.call(this, event));
     },
     setAttribute(name, value) {
       attrs[name] = String(value);
@@ -210,12 +210,91 @@ function loadChart() {
   const loaded = loadApp();
   const { context, document } = loaded;
   document.body = makeElement('body');
-  const chartBox = document.register(makeElement('div', 'chart-box'));
-  const svg = chartBox.appendChild(makeElement('svg'));
-  const tip = chartBox.appendChild(makeElement('div'));
-  document.register(svg, 'chart-svg');
-  document.register(tip, 'tip');
-  document.register(makeElement('div'), 'toast');
+  const domReadyHandlers = [];
+  document.addEventListener = (name, handler) => {
+    if (name === 'DOMContentLoaded') domReadyHandlers.push(handler);
+  };
+  const append = (parent, tag, id, className = '') => {
+    const node = parent.appendChild(makeElement(tag, className));
+    if (id) {
+      node.id = id;
+      document.byId.set(id, node);
+    }
+    return node;
+  };
+  const main = document.register(makeElement('main'), 'main');
+  main.id = 'main';
+  document.body.appendChild(main);
+  document.body.firstElementChild = main;
+
+  const price = append(main, 'section', 'price');
+  append(price, 'h1', 'price-title');
+  append(price, 'p', 'price-sub');
+  const qc = append(price, 'div', null, 'qc-row');
+  append(qc, 'select', 'qc-prov').dataset.i18nAria = 'aQcProv';
+  append(qc, 'select', 'qc-crop').dataset.i18nAria = 'aQcCrop';
+  append(qc, 'button', 'chart-share-btn');
+  append(qc, 'button', 'line-share-btn');
+  const now = append(price, 'div', null, 'now-price');
+  append(now, 'span', 'now-price', 'big');
+  append(now, 'span', 'now-unit', 'unit');
+  append(now, 'span', 'now-trend', 'trend');
+  append(price, 'div', 'stat-strip');
+  const gradeRow = append(price, 'div', 'grade-row', 'grade-row');
+  ['A', 'B', 'C', 'D'].forEach((grade, index) => {
+    const button = append(gradeRow, 'button', null, 'grade-btn' + (index === 0 ? ' active' : ''));
+    button.dataset.grade = grade;
+    button.setAttribute('aria-pressed', index === 0 ? 'true' : 'false');
+  });
+  const chartBox = append(price, 'div', null, 'chart-box');
+  append(chartBox, 'svg', 'chart-svg');
+  append(chartBox, 'div', 'tip');
+  const hint = append(price, 'p', 'chart-data-hint', 'chart-note');
+  hint.dataset.i18n = 'chartDataHint';
+  const details = append(price, 'details', 'tbl-details', 'tbl-details');
+  const table = append(details, 'table', 'price-table');
+  const caption = append(table, 'caption');
+  caption.dataset.i18n = 'tblCaption';
+  const tbody = append(table, 'tbody');
+  append(details, 'button', 'csv-btn');
+
+  const signals = append(main, 'section', 'signals');
+  ['s1-stat', 's2-stat', 's3-stat', 's4-stat', 's1-note', 's2-note', 's3-note', 's4-note',
+    's1-why', 's2-why', 's3-why', 's4-why'].forEach(id => append(signals, 'p', id));
+  const season = append(main, 'section', 'season');
+  append(season, 'div', 'season-grid');
+  const toastNode = append(main, 'div', 'toast');
+  toastNode.setAttribute('role', 'status');
+  const badge = append(main, 'div');
+  badge.dataset.liveBadge = '';
+  const badgeTitle = makeElement('span');
+  const badgeMeta = makeElement('span');
+  badge.querySelector = selector => selector === '.lb-title' ? badgeTitle : (selector === '.lb-meta' ? badgeMeta : null);
+  const thButton = append(main, 'button', null, 'lang-btn');
+  thButton.dataset.lang = 'th';
+  const enButton = append(main, 'button', null, 'lang-btn');
+  enButton.dataset.lang = 'en';
+  const chartSurfaces = { hint, caption, thButton, enButton };
+
+  const originalQuerySelector = document.querySelector.bind(document);
+  const originalQuerySelectorAll = document.querySelectorAll.bind(document);
+  const dataNodes = property => originalQuerySelectorAll('*').filter(node => node.dataset && node.dataset[property] !== undefined);
+  document.querySelector = selector => {
+    if (selector === '#price-table tbody') return tbody;
+    if (selector === '[data-i18n-title]') return dataNodes('i18nTitle')[0] || null;
+    return originalQuerySelector(selector);
+  };
+  document.querySelectorAll = selector => {
+    const dataProperties = {
+      '[data-i18n]': 'i18n',
+      '[data-i18n-html]': 'i18nHtml',
+      '[data-i18n-ph]': 'i18nPh',
+      '[data-i18n-aria]': 'i18nAria',
+      '[data-i18n-meta]': 'i18nMeta'
+    };
+    return dataProperties[selector] ? dataNodes(dataProperties[selector]) : originalQuerySelectorAll(selector);
+  };
+
   loaded.createdAnchors = [];
   const originalCreateElement = document.createElement.bind(document);
   document.createElement = tag => {
@@ -234,6 +313,8 @@ function loadChart() {
     revokeObjectURL(url) { loaded.revokedUrl = url; }
   };
   vm.runInContext(chartInlineSource, context, { filename: 'price-chart.html:inline' });
+  loaded.dispatchDomReady = () => domReadyHandlers.forEach(handler => handler());
+  loaded.chartSurfaces = chartSurfaces;
   return loaded;
 }
 
@@ -338,6 +419,25 @@ test('chart keeps heading hierarchy and exposes exact table data without hover',
   assert.match(vm.runInContext('T.en.tblCaption', translations), /exact week and price/i);
 });
 
+test('chart caption and accessible explanation follow runtime language changes', () => {
+  const isolated = loadChart();
+  isolated.dispatchDomReady();
+  const { context } = isolated;
+  const { hint, caption, thButton, enButton } = isolated.chartSurfaces;
+  assert.equal(hint.textContent, vm.runInContext('T.th.chartDataHint', context));
+  assert.equal(caption.textContent, vm.runInContext('T.th.tblCaption', context));
+
+  enButton.dispatch('click', { target: enButton });
+  assert.equal(context.document.documentElement.lang, 'en');
+  assert.equal(hint.textContent, vm.runInContext('T.en.chartDataHint', context));
+  assert.equal(caption.textContent, vm.runInContext('T.en.tblCaption', context));
+
+  thButton.dispatch('click', { target: thButton });
+  assert.equal(context.document.documentElement.lang, 'th');
+  assert.equal(hint.textContent, vm.runInContext('T.th.chartDataHint', context));
+  assert.equal(caption.textContent, vm.runInContext('T.th.tblCaption', context));
+});
+
 test('chart preserves native selects and grade pressed-state controls', () => {
   const controls = chartSource.match(/<div class="qc-row">([\s\S]*?)<\/div>/)?.[1] || '';
   assert.deepEqual([...controls.matchAll(/<select id="([^"]+)"/g)].map(match => match[1]), ['qc-prov', 'qc-crop']);
@@ -368,32 +468,36 @@ test('chart synchronizes grade pressed state with hydrated selection', () => {
 test('chart share and CSV actions expose truthful busy and completion states', async () => {
   const isolated = loadChart();
   const { context, document } = isolated;
-  const shareButton = document.register(makeElement('button'), 'chart-share-btn');
-  const csvButton = document.register(makeElement('button'), 'csv-btn');
-  assert.match(chartInlineSource, /\$\('chart-share-btn'\)\.addEventListener\('click', shareChart\)/);
-  assert.match(chartInlineSource, /\$\('csv-btn'\)\.addEventListener\('click', exportChartCSV\)/);
+  isolated.dispatchDomReady();
+  const shareButton = document.getElementById('chart-share-btn');
+  const csvButton = document.getElementById('csv-btn');
+  assert.equal(shareButton.listeners.click.length, 1, 'DOMContentLoaded wires chart sharing');
+  assert.equal(csvButton.listeners.click.length, 1, 'DOMContentLoaded wires CSV export');
   let finishShare;
   context.navigator.share = () => new Promise(resolve => { finishShare = resolve; });
 
-  const share = context.shareChart();
+  shareButton.dispatch('click', { target: shareButton });
   assert.equal(shareButton.dataset.uiState, 'busy');
   await Promise.resolve();
   assert.equal(shareButton.dataset.uiState, 'busy', 'share stays busy until the native operation resolves');
   finishShare();
-  await share;
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(shareButton.dataset.uiState, 'idle');
   assert.equal(shareButton.getAttribute('aria-busy'), 'false');
 
   context.navigator.share = () => Promise.reject({ name: 'AbortError' });
-  const cancelled = context.shareChart();
+  shareButton.dispatch('click', { target: shareButton });
   assert.equal(shareButton.dataset.uiState, 'busy');
-  const cancelledResult = await cancelled;
-  assert.equal(cancelledResult.ok, false);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(shareButton.dataset.uiState, 'idle');
+
+  context.navigator.share = () => Promise.reject({ name: 'NotAllowedError' });
+  shareButton.dispatch('click', { target: shareButton });
+  await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(shareButton.dataset.uiState, 'error');
 
   vm.runInContext("state.crop = 'durian'; state.prov = 'rayong';", context);
-  const csv = context.exportChartCSV();
-  assert.equal(csv.ok, true, csv.error && (csv.error.stack || csv.error.message));
+  csvButton.dispatch('click', { target: csvButton });
   assert.equal(csvButton.dataset.uiState, 'idle');
   assert.equal(isolated.clickedAnchor.download, 'price-durian-rayong.csv');
   assert.equal(isolated.revokedUrl, 'blob:test');
@@ -401,26 +505,31 @@ test('chart share and CSV actions expose truthful busy and completion states', a
   assert.match(isolated.createdBlob.parts[0], /ย้อนหลัง|History/);
 
   context.Blob = class FailingBlob { constructor() { throw new Error('blob unavailable'); } };
-  const failedCsv = context.exportChartCSV();
-  assert.equal(failedCsv.ok, false);
+  csvButton.dispatch('click', { target: csvButton });
   assert.equal(csvButton.dataset.uiState, 'error');
 });
 
-test('chart rerender refreshes shared provenance state after selection changes', () => {
+test('chart selection wiring refreshes shared provenance and removes stale source chips', () => {
   const isolated = loadChart();
-  const { context } = isolated;
+  const { context, document } = isolated;
+  isolated.dispatchDomReady();
   vm.runInContext(`
-    let badgeRefreshes = 0;
-    renderChart = function() {};
-    renderSignals = function() {};
-    renderSeason = function() {};
-    renderStats = function() {};
-    renderTable = function() {};
-    flashUpdate = function() {};
-    updateLiveBadge = function() { badgeRefreshes += 1; };
+    state.crop = 'durian';
+    state.prov = 'rayong';
+    LiveData.ok = true;
+    LiveData.map = { 'durian|rayong': { crop: 'durian', prov: 'rayong', price: 150, source: 'official', date: '2026-08-14' } };
     renderPriceChart();
   `, context);
-  assert.equal(vm.runInContext('badgeRefreshes', context), 1);
+  const chartBox = document.querySelector('.chart-box');
+  assert.match(chartBox.querySelector('.live-src').textContent, /official/);
+  assert.match(document.querySelector('[data-live-badge]').className, /on/);
+
+  const cropSelect = document.getElementById('qc-crop');
+  cropSelect.value = 'rubber';
+  cropSelect.dispatch('change', { target: cropSelect });
+  assert.equal(vm.runInContext('state.crop', context), 'rubber');
+  assert.equal(chartBox.querySelector('.live-src'), null);
+  assert.match(document.querySelector('[data-live-badge]').className, /off/);
 });
 
 test('currentModelWeek is UTC-stable and constrained to model weeks 1..52', () => {
@@ -435,6 +544,35 @@ test('currentModelWeek is UTC-stable and constrained to model weeks 1..52', () =
     const week = context.currentModelWeek(new Date(value));
     assert.ok(Number.isInteger(week) && week >= 1 && week <= 52, value + ' should map to 1..52');
   }
+});
+
+test('modelWeekNumber wraps display weeks at both model-year boundaries', () => {
+  assert.equal(typeof context.modelWeekNumber, 'function');
+  for (const [input, expected] of [[-52, 52], [-1, 51], [0, 52], [1, 1], [52, 52], [53, 1], [104, 52], [105, 1]]) {
+    assert.equal(context.modelWeekNumber(input), expected, 'week ' + input + ' should display as ' + expected);
+  }
+});
+
+test('chart, table, and CSV display paths call the shared week normalizer', () => {
+  const isolated = loadChart();
+  isolated.dispatchDomReady();
+  const { context } = isolated;
+  vm.runInContext(`
+    const originalModelWeekNumber = modelWeekNumber;
+    let weekCalls = 0;
+    modelWeekNumber = function(week) { weekCalls += 1; return originalModelWeekNumber(week); };
+    renderChart();
+    const chartCalls = weekCalls;
+    weekCalls = 0;
+    renderTable();
+    const tableCalls = weekCalls;
+    weekCalls = 0;
+    exportCSV();
+    const csvCalls = weekCalls;
+  `, context);
+  assert.ok(vm.runInContext('chartCalls', context) >= 30);
+  assert.ok(vm.runInContext('tableCalls', context) >= 30);
+  assert.ok(vm.runInContext('csvCalls', context) >= 30);
 });
 
 test('SIGNAL_WEIGHTS is exposed with the visible normalized weights', () => {

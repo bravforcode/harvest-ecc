@@ -121,6 +121,12 @@ function currentModelWeek(date = new Date()){
   const week = Math.ceil((((thursday - yearStart) / 86400000) + 1) / 7);
   return Math.min(52, Math.max(1, week));
 }
+function modelWeekNumber(week){
+  const value = Number(week);
+  if(!Number.isFinite(value)) return 1;
+  const integer = Math.trunc(value);
+  return ((integer - 1) % 52 + 52) % 52 + 1;
+}
 function fmtDate(lang, d){
   try{
     return lang==='th'
@@ -725,24 +731,27 @@ function shareVerdict(){
     try{
       return Promise.resolve(navigator.share(payload)).then(
         function(){ return { ok: true }; },
-        function(error){ return { ok: false, error: error }; }
+        function(error){ return { ok: false, cancelled: shareWasCancelled(error), error: error }; }
       );
-    }catch(error){ return Promise.resolve({ ok: false, error: error }); }
+    }catch(error){ return Promise.resolve({ ok: false, cancelled: shareWasCancelled(error), error: error }); }
   }
   if(navigator.clipboard && navigator.clipboard.writeText){
     try{
       return Promise.resolve(navigator.clipboard.writeText(text)).then(
         function(){ toast(t.shareCopied); return { ok: true }; },
-        function(error){ toast(text); return { ok: false, error: error }; }
+        function(error){ toast(text); return { ok: false, cancelled: shareWasCancelled(error), error: error }; }
       );
     }catch(error){
       toast(text);
-      return Promise.resolve({ ok: false, error: error });
+      return Promise.resolve({ ok: false, cancelled: shareWasCancelled(error), error: error });
     }
   }else{
     toast(text);
     return Promise.resolve({ ok: false, unsupported: true });
   }
+}
+function shareWasCancelled(error){
+  return !!error && (error.name === 'AbortError' || error.code === 20);
 }
 function shareLine(){
   const url = 'https://line.me/R/msg/text/?text=' + encodeURIComponent(sharePayload().text);
