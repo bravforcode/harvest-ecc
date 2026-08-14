@@ -121,7 +121,7 @@ assert.equal(context.recommend({ momSt: 'down', supSt: 'peak', harvSt: 'no', wxS
 
 ### Task 6: LINE demo truth and async interaction
 
-**Files:** Modify `line.html` and additive `assets/styles.css`; extend `tests/ui-contract.test.js`; preserve existing LINE tests.
+**Files:** Modify `line.html`, minimal bilingual truth strings in `assets/app.js`, and additive `assets/styles.css`; extend `tests/ui-contract.test.js`; preserve existing LINE tests.
 
 **Acceptance:** one `<h1>`; send/quick replies lock during request, expose busy state, prevent concurrent sends, restore on success/failure; static/localhost/API failure shows truthful no-backend path with retry; status is `aria-live`; QR/ID stays gated or visibly unverified unless a verified credential is supplied.
 
