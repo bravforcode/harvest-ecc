@@ -302,14 +302,34 @@ async function refreshPrices(){
   if(bot.out.length) prices.push.apply(prices, bot.out);
   errors.push.apply(errors, bot.errors);
 
-  cache = { at: Date.now(), prices, errors };
-  return cache;
+  return { at: Date.now(), prices, errors };
+}
+
+let refreshLoader = refreshPrices;
+
+/* Internal-only seam for deterministic cache integration tests. */
+function _setTestRuntime({ loader = refreshPrices, snapshot = null } = {}){
+  refreshLoader = loader;
+  cache = snapshot;
+  refreshPromise = null;
+}
+
+function _resetTestRuntime(){
+  refreshLoader = refreshPrices;
+  cache = null;
+  refreshPromise = null;
 }
 
 async function fetchPrices(){
   if(!cacheNeedsRefresh(cache)) return cache.prices;
   if(!refreshPromise){
-    refreshPromise = refreshPrices().finally(() => { refreshPromise = null; });
+    refreshPromise = Promise.resolve()
+      .then(() => refreshLoader())
+      .then(snapshot => {
+        cache = snapshot;
+        return snapshot;
+      })
+      .finally(() => { refreshPromise = null; });
   }
   const snapshot = await refreshPromise;
   return snapshot.prices;
@@ -353,5 +373,6 @@ module.exports.fetchPrices = fetchPrices;
 module.exports._internals = {
   parseBotTable, normalizeBot, datastoreAll, lastByYear, lastByMonth, thMonthIdx, num,
   cacheNeedsRefresh, snapshotUpdatedAt,
+  _setTestRuntime, _resetTestRuntime,
   SOURCES, BOT_REPORTS
 };

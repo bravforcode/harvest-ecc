@@ -1,8 +1,10 @@
 /* Harvest Trend · รู้ทันราคา — real-price aggregator tests (node, zero deps) */
 'use strict';
 const assert = require('assert');
-const { _internals } = require('../api/prices.js');
-const { parseBotTable, normalizeBot, lastByYear, lastByMonth, thMonthIdx, num, BOT_REPORTS, cacheNeedsRefresh, snapshotUpdatedAt } = _internals;
+const pricesHandler = require('../api/prices.js');
+const { _internals } = pricesHandler;
+const { parseBotTable, normalizeBot, lastByYear, lastByMonth, thMonthIdx, num, BOT_REPORTS, cacheNeedsRefresh, snapshotUpdatedAt, _setTestRuntime, _resetTestRuntime } = _internals;
+const { fetchPrices } = pricesHandler;
 const R491 = BOT_REPORTS.find(r => r.id === 491);
 const R997 = BOT_REPORTS.find(r => r.id === 997);
 const R89 = BOT_REPORTS.find(r => r.id === 89);
@@ -80,4 +82,117 @@ ok('missing snapshot requests an initial load', cacheNeedsRefresh(null, snapshot
 ok('updated uses cached snapshot timestamp', snapshotUpdatedAt({ at: snapshotAt }, snapshotAt + 9999) === '2026-08-15T12:34:56.789Z');
 ok('updated uses current time only when creating a fresh snapshot', snapshotUpdatedAt(null, snapshotAt) === '2026-08-15T12:34:56.789Z');
 
-console.log('\nprices.test.js: ' + n + ' checks OK');
+function responseRecorder(){
+  const result = { statusCode: null, headers: {}, body: null };
+  result.res = {
+    status(code){ result.statusCode = code; return this; },
+    setHeader(name, value){ result.headers[name] = value; return this; },
+    json(body){ result.body = body; return this; }
+  };
+  return result;
+}
+
+async function withTestRuntime(loader, snapshot, initialNow, run){
+  const originalNow = Date.now;
+  const originalFetch = global.fetch;
+  let now = initialNow;
+  Date.now = () => now;
+  global.fetch = () => { throw new Error('network access forbidden in prices integration tests'); };
+  _setTestRuntime({ loader, snapshot });
+  try{
+    await run(value => { now = value; });
+  } finally{
+    Date.now = originalNow;
+    global.fetch = originalFetch;
+    _resetTestRuntime();
+  }
+}
+
+async function integrationChecks(){
+  console.log('fetchPrices + handler integration (no network):');
+
+  const firstAt = Date.parse('2026-08-15T12:34:56.789Z');
+  const snapshotA = {
+    at: firstAt,
+    prices: [{ crop: 'durian', price: 120, unit: 'บาท/กก.' }],
+    errors: []
+  };
+  const snapshotB = {
+    at: firstAt + 60000,
+    prices: [{ crop: 'durian', price: 135, unit: 'บาท/กก.' }],
+    errors: ['source temporarily unavailable']
+  };
+  let loads = 0;
+  await withTestRuntime(async () => {
+    loads++;
+    return loads === 1 ? snapshotA : snapshotB;
+  }, null, firstAt, async setNow => {
+    const initial = await fetchPrices();
+    ok('fetchPrices initial call loads a snapshot', initial === snapshotA.prices && loads === 1);
+
+    setNow(firstAt + 59999);
+    const beforeTtl = await fetchPrices();
+    ok('fetchPrices before TTL reuses the initial snapshot', beforeTtl === snapshotA.prices && loads === 1);
+
+    setNow(firstAt + 60000);
+    const atTtl = await fetchPrices();
+    ok('fetchPrices at TTL loads the changed snapshot', atTtl === snapshotB.prices && loads === 2);
+  });
+
+  const stale = {
+    at: Date.parse('2026-08-15T13:34:56.789Z'),
+    prices: [{ crop: 'rice', price: 9, unit: 'บาท/กก.' }],
+    errors: []
+  };
+  const refreshed = {
+    at: stale.at + 60000,
+    prices: [{ crop: 'rice', price: 10, unit: 'บาท/กก.' }],
+    errors: []
+  };
+  let refreshCalls = 0;
+  let releaseRefresh;
+  let refreshStarted;
+  const refreshStartedPromise = new Promise(resolve => { refreshStarted = resolve; });
+  const refreshGate = new Promise(resolve => { releaseRefresh = resolve; });
+  await withTestRuntime(async () => {
+    refreshCalls++;
+    refreshStarted();
+    await refreshGate;
+    return refreshed;
+  }, stale, stale.at + 60000, async () => {
+    const pending = [fetchPrices(), fetchPrices(), fetchPrices()];
+    await refreshStartedPromise;
+    ok('concurrent stale callers share one refresh', refreshCalls === 1);
+    releaseRefresh();
+    const results = await Promise.all(pending);
+    ok('concurrent stale callers receive the refreshed prices', results.every(result => result === refreshed.prices));
+    ok('shared refresh replaces the stale snapshot', results[0] !== stale.prices);
+  });
+
+  const handlerSnapshot = {
+    at: Date.parse('2026-08-15T14:34:56.789Z'),
+    prices: [{ crop: 'maize', price: 8.5, unit: 'บาท/กก.' }],
+    errors: ['BOT 491 — no rows parsed']
+  };
+  await withTestRuntime(async () => handlerSnapshot, null, handlerSnapshot.at, async () => {
+    const recorded = responseRecorder();
+    await pricesHandler({ method: 'GET', url: '/api/prices' }, recorded.res);
+    const body = recorded.body;
+    const keys = ['ok', 'source', 'updated', 'count', 'errors', 'prices'].sort();
+    ok('handler returns a successful snapshot response', recorded.statusCode === 200 && !!body);
+    ok('handler preserves the public snapshot keys', !!body && Object.keys(body).sort().join('|') === keys.join('|'));
+    ok('handler preserves ok and source', body.ok === true && body.source === 'data.go.th (CKAN) + ธนาคารแห่งประเทศไทย');
+    ok('handler preserves snapshot updated time', body.updated === snapshotUpdatedAt(handlerSnapshot));
+    ok('handler updated equals the snapshot timestamp', body.updated === new Date(handlerSnapshot.at).toISOString());
+    ok('handler preserves count', body.count === handlerSnapshot.prices.length);
+    ok('handler preserves errors', body.errors === handlerSnapshot.errors);
+    ok('handler preserves prices', body.prices === handlerSnapshot.prices);
+  });
+}
+
+integrationChecks().then(() => {
+  console.log('\nprices.test.js: ' + n + ' checks OK');
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});
