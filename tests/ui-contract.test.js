@@ -1296,3 +1296,17 @@ test('watch remove has an explicit 44px target and open action remains a native 
   assert.match(watchInlineSource, /document\.createElement\('a'\)/);
   assert.match(watchInlineSource, /document\.createElement\('button'\)/);
 });
+
+test('report delete and watch open hit areas, plus status semantics, are source contracts', () => {
+  assert.match(stylesSource, /\.rep-del\s*\{[^}]*min-width\s*:\s*44px[^}]*min-height\s*:\s*44px/s);
+  assert.match(stylesSource, /\.watch-open\s*\{[^}]*min-width\s*:\s*44px[^}]*min-height\s*:\s*44px/s);
+  assert.match(reportSource, /<p class="visually-hidden" id="rep-status" role="status" aria-live="polite"/);
+  assert.match(watchSource, /<div class="watch-row" id="watch-row" aria-live="polite"/);
+  assert.match(watchSource, /<p class="watch-empty" id="watch-empty" role="status" aria-live="polite"/);
+  assert.match(watchSource, /<p class="visually-hidden" id="watch-status" role="status" aria-live="polite"/);
+  assert.match(reportInlineSource, /announceReport\(t\.repSaved\)/);
+  assert.match(reportInlineSource, /announceReport\(t\.storageSaveFail\)/);
+  assert.match(reportInlineSource, /announceReport\(T\[state\.lang\]\.storageDeleteFail\)/);
+  assert.match(watchInlineSource, /announceWatch\(T\[state\.lang\]\.watchRemoved\)/);
+  assert.match(watchInlineSource, /announceWatch\(T\[state\.lang\]\.storageDeleteFail\)/);
+});
