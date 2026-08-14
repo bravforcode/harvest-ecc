@@ -133,7 +133,7 @@
         </button>
       </form>
       <div>
-        <h3 class="sub" style="font-size:14px;font-weight:700;color:var(--ink);margin:0 0 8px" data-i18n="repListT">รายงานล่าสุดในเครื่องนี้</h3>
+        <h2 class="sub" style="font-size:14px;font-weight:700;color:var(--ink);margin:0 0 8px" data-i18n="repListT">รายงานล่าสุดในเครื่องนี้</h2>
         <div class="rep-list" id="rep-list"></div>
         <p class="rep-empty" id="rep-empty" data-i18n="repEmpty">ยังไม่มีรายงาน · ข้อมูลจะถูกบันทึกในเครื่องของคุณเท่านั้น (ต้นแบบ)</p>
         <p class="visually-hidden" id="rep-status" role="status" aria-live="polite" aria-atomic="true"></p>
@@ -185,6 +185,8 @@ function announceReport(message){
 function clearPriceError(){
   const input = $('rep-price'), error = $('rep-price-error');
   if(!input || !error) return;
+  const raw = input.value == null ? '' : String(input.value).trim();
+  if(raw && !(Number(raw) > 0)) return;
   error.hidden = true;
   input.setAttribute('aria-invalid', 'false');
 }
@@ -200,12 +202,16 @@ function showPriceError(){
 
 function renderReports(){
   const t = T[state.lang];
-  const reps = reportEntries();
+  const reps = reportEntries().map((record, index) => ({ record, index }))
+    .filter(item => item.record !== null && typeof item.record === 'object'
+      && !Array.isArray(item.record)
+      && Object.prototype.hasOwnProperty.call(item.record, 'price')
+      && item.record.price !== null && item.record.price !== undefined
+      && String(item.record.price).trim() !== '');
   const list = $('rep-list');
   list.textContent = '';
   $('rep-empty').hidden = reps.length > 0;
-  reps.slice(0, 12).forEach((r, i) => {
-    const record = r && typeof r === 'object' ? r : {};
+  reps.slice(0, 12).forEach(({ record, index }) => {
     const p = provById(record.p), c = cropById(record.c);
     const div = document.createElement('div');
     div.className = 'rep-item';
@@ -225,7 +231,7 @@ function renderReports(){
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'rep-del';
-    del.dataset.ri = String(i);
+    del.dataset.ri = String(index);
     del.setAttribute('aria-label', t.del);
     del.textContent = '×';
     div.appendChild(main);

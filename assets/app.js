@@ -913,7 +913,8 @@ const LiveData = {
     const exactKey = cropId + '|' + provId;
     if(this.map[exactKey]) return { record: this.map[exactKey], scope: 'province' };
     if(p && this.map[cropId + '|rg:' + p.rg]) return { record: this.map[cropId + '|rg:' + p.rg], scope: 'region' };
-    if(this.map[cropId + '|*']) return { record: this.map[cropId + '|*'], scope: 'national' };
+    const national = this.map[cropId + '|rg:*'] || this.map[cropId + '|*'];
+    if(national) return { record: national, scope: 'national' };
     return null;
   },
   get(cropId, provId){

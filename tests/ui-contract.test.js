@@ -774,8 +774,8 @@ test('LiveData.label keeps exact wording and discloses regional/national fallbac
   assert.match(liveData.label('durian', 'rayong'), /Real price · regional \(2026-08-14\) · regional reference · East/);
 
   delete liveData.map['durian|rg:east'];
-  liveData.map['durian|*'] = {
-    crop: 'durian', prov: '*', price: 139, source: 'national', date: '2026-08-14'
+  liveData.map['durian|rg:*'] = {
+    crop: 'durian', prov: 'rg:*', price: 139, source: 'national', date: '2026-08-14'
   };
   assert.match(liveData.label('durian', 'rayong'), /national reference/);
 
@@ -1131,7 +1131,8 @@ test('report and watch pages have one primary heading and native watch controls'
     assert.equal((source.match(/<h1\b/g) || []).length, 1, name + ' keeps one h1');
     assert.match(source, new RegExp('<h1[^>]*id="' + id + '"'));
   }
-  assert.match(reportSource, /<h3[^>]*data-i18n="repListT"/);
+  assert.match(reportSource, /<h2[^>]*data-i18n="repListT"/);
+  assert.doesNotMatch(reportSource, /<h3[^>]*data-i18n="repListT"/);
   assert.doesNotMatch(watchSource, /role\s*=\s*["'](?:listbox|button)["']/i);
 
   const isolated = loadWatch();
@@ -1172,6 +1173,36 @@ test('stored report values, including notes, render as literal text nodes', () =
   assert.equal(item.querySelectorAll('img').length, 0, 'a note cannot create an image element');
 });
 
+test('report filters malformed entries before empty-state and preserves stored delete indexes', () => {
+  const isolated = loadReport();
+  const { context, document, localStorage } = isolated;
+  localStorage.setItem('rtp_reports_v2', JSON.stringify([
+    null,
+    { p: 'rayong', c: 'durian', price: '150', date: 'today', note: '' },
+    { p: 'rayong', c: 'durian' },
+    'not-an-object'
+  ]));
+
+  vm.runInContext('renderReports()', context);
+  const row = document.getElementById('rep-list');
+  assert.equal(row.children.length, 1, 'only the report with a price renders');
+  assert.equal(document.getElementById('rep-empty').hidden, true, 'valid reports hide the empty state');
+
+  const remove = row.children[0].querySelector('button');
+  assert.equal(remove.dataset.ri, '1', 'delete action keeps the original storage index');
+  row.dispatch('click', {
+    target: remove,
+    preventDefault() {},
+    stopPropagation() {}
+  });
+
+  const remaining = JSON.parse(localStorage.getItem('rtp_reports_v2'));
+  assert.equal(remaining.length, 3, 'deleting a valid row does not delete a preceding malformed entry');
+  assert.equal(remaining.some(entry => entry && entry.price === '150'), false);
+  assert.equal(row.children.length, 0, 'no malformed rows render after the valid report is removed');
+  assert.equal(document.getElementById('rep-empty').hidden, false, 'only malformed entries show the empty state');
+});
+
 test('invalid report price preserves input, associates an error, and clears after correction', () => {
   const isolated = loadReport();
   const { context, document } = isolated;
@@ -1189,6 +1220,16 @@ test('invalid report price preserves input, associates an error, and clears afte
   assert.equal(error.hidden, false);
   assert.equal(error.textContent, vm.runInContext('T.th.repBad', context));
   assert.equal(price.focused, true, 'invalid price receives focus');
+
+  price.value = '-1';
+  price.dispatch('input', { target: price });
+  assert.equal(error.hidden, false, 'changing to another invalid value keeps the error visible');
+  assert.equal(price.getAttribute('aria-invalid'), 'true');
+
+  price.value = '';
+  price.dispatch('input', { target: price });
+  assert.equal(error.hidden, true, 'empty input clears the field error');
+  assert.equal(price.getAttribute('aria-invalid'), 'false');
 
   price.value = '150';
   price.dispatch('input', { target: price });
@@ -1288,6 +1329,66 @@ test('watch exposes exact source labels and a distinct seasonal-estimate label',
   assert.equal(estimateSource.textContent, vm.runInContext('T.en.estimateLabel', context));
   assert.doesNotMatch(estimateSource.className, /live-src/);
   assert.notEqual(vm.runInContext("LiveData.label('durian', 'rayong')", context), estimateSource.textContent);
+});
+
+test('watch renders rg:* provenance with exact, regional, then national precedence', () => {
+  const isolated = loadWatch();
+  const { context, document, localStorage } = isolated;
+  const live = vm.runInContext('LiveData', context);
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([{ p: 'rayong', c: 'durian' }]));
+
+  vm.runInContext(`
+    state.lang = 'en';
+    LiveData.ok = true;
+    LiveData.map = {
+      'durian|rg:*': { crop: 'durian', prov: 'rg:*', price: 139, source: 'national-official', date: '2026-08-14' },
+      'durian|rg:east': { crop: 'durian', prov: 'rg:east', price: 142, source: 'regional-official', date: '2026-08-14' },
+      'durian|rayong': { crop: 'durian', prov: 'rayong', price: 150, source: 'exact-official', date: '2026-08-14' }
+    };
+    renderWatch();
+  `, context);
+
+  const source = () => document.getElementById('watch-row').children[0].querySelector('.watch-source').textContent;
+  assert.equal(live.get('durian', 'rayong').price, 150, 'exact province data wins');
+  assert.match(source(), /exact-official/);
+
+  delete live.map['durian|rayong'];
+  vm.runInContext('renderWatch()', context);
+  assert.equal(live.get('durian', 'rayong').price, 142, 'matching region data wins over national data');
+  assert.match(source(), /regional-official/);
+  assert.match(source(), /regional reference · East/);
+
+  delete live.map['durian|rg:east'];
+  vm.runInContext('renderWatch()', context);
+  assert.equal(live.get('durian', 'rayong').price, 139, 'rg:* national data is used as the final fallback');
+  assert.match(source(), /national-official/);
+  assert.match(source(), /national reference/);
+});
+
+test('watch deletion failure keeps the item and announces no removal success', () => {
+  const isolated = loadWatch();
+  const { context, document, localStorage } = isolated;
+  localStorage.setItem('rtp_watch_v2', JSON.stringify([{ p: 'rayong', c: 'durian' }]));
+  vm.runInContext("state.lang = 'en'; renderWatch();", context);
+
+  const row = document.getElementById('watch-row');
+  const remove = row.children[0].querySelector('button');
+  const messages = [];
+  context.__messages = messages;
+  vm.runInContext('toast = message => __messages.push(message);', context);
+  localStorage.fail = true;
+
+  row.dispatch('click', {
+    target: remove,
+    preventDefault() {},
+    stopPropagation() {}
+  });
+
+  assert.equal(row.children.length, 1, 'failed storage keeps the watch item rendered');
+  assert.equal(JSON.parse(localStorage.getItem('rtp_watch_v2')).length, 1, 'failed storage keeps the item persisted');
+  assert.equal(document.getElementById('watch-status').textContent, vm.runInContext('T.en.storageDeleteFail', context));
+  assert.deepEqual(messages, [vm.runInContext('T.en.storageDeleteFail', context)]);
+  assert.equal(messages.includes(vm.runInContext('T.en.watchRemoved', context)), false, 'failed deletion never announces removal');
 });
 
 test('watch remove has an explicit 44px target and open action remains a native link', () => {
