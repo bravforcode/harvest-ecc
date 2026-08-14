@@ -10,6 +10,8 @@ const apiInternals = require('../api/line-webhook.js')._internals;
 const appSource = fs.readFileSync(__dirname + '/../assets/app.js', 'utf8');
 const homeSource = fs.readFileSync(__dirname + '/../rutun-price.html', 'utf8');
 const homeInlineSource = homeSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
+const chartSource = fs.readFileSync(__dirname + '/../price-chart.html', 'utf8');
+const chartInlineSource = chartSource.match(/<script>\s*([\s\S]*?)<\/script>/)[1];
 
 function makeClassList(owner) {
   const names = new Set();
@@ -204,6 +206,37 @@ function loadHome() {
   return loaded;
 }
 
+function loadChart() {
+  const loaded = loadApp();
+  const { context, document } = loaded;
+  document.body = makeElement('body');
+  const chartBox = document.register(makeElement('div', 'chart-box'));
+  const svg = chartBox.appendChild(makeElement('svg'));
+  const tip = chartBox.appendChild(makeElement('div'));
+  document.register(svg, 'chart-svg');
+  document.register(tip, 'tip');
+  document.register(makeElement('div'), 'toast');
+  loaded.createdAnchors = [];
+  const originalCreateElement = document.createElement.bind(document);
+  document.createElement = tag => {
+    const element = originalCreateElement(tag);
+    if (tag === 'a') {
+      element.click = () => { loaded.clickedAnchor = element; };
+      loaded.createdAnchors.push(element);
+    }
+    return element;
+  };
+  context.Blob = class BlobStub {
+    constructor(parts, options) { this.parts = parts; this.type = options.type; }
+  };
+  context.URL = {
+    createObjectURL(blob) { loaded.createdBlob = blob; return 'blob:test'; },
+    revokeObjectURL(url) { loaded.revokedUrl = url; }
+  };
+  vm.runInContext(chartInlineSource, context, { filename: 'price-chart.html:inline' });
+  return loaded;
+}
+
 function registerLiveSurface(loaded) {
   const { document } = loaded;
   const rec = document.register(makeElement('article', 'rec-card'));
@@ -284,6 +317,110 @@ test('UI.scrollTo honors reduced motion and starts at the element', () => {
   assert.equal(element.scrollOptions.behavior, 'smooth');
   assert.equal(element.scrollOptions.block, 'start');
   assert.doesNotThrow(() => context.UI.scrollTo(null));
+});
+
+test('chart keeps heading hierarchy and exposes exact table data without hover', () => {
+  const priceHeading = chartSource.match(/<h([1-6]) id="price-title">/);
+  assert.ok(priceHeading, 'chart has a price heading');
+  assert.equal(priceHeading[1], '1');
+  assert.equal((chartSource.match(/<h1\b/g) || []).length, 1, 'chart keeps one primary heading');
+  assert.match(chartSource, /<h2 id="sig-title"/);
+  assert.match(chartSource, /<h2 id="season-title"/);
+
+  const chartSvg = chartSource.match(/<svg id="chart-svg"[^>]*>/)?.[0] || '';
+  assert.match(chartSvg, /aria-describedby="chart-data-hint"/);
+  assert.match(chartSource, /<p[^>]*id="chart-data-hint"[^>]*data-i18n="chartDataHint"/);
+  assert.match(chartSource, /<table id="price-table"[^>]*>\s*<caption[^>]*data-i18n="tblCaption"/s);
+  assert.match(chartSource, /<details class="tbl-details" id="tbl-details">/);
+  const translations = loadApp().context;
+  assert.match(vm.runInContext('T.th.chartDataHint', translations), /ตาราง.*ราคา/);
+  assert.match(vm.runInContext('T.en.chartDataHint', translations), /expandable table.*exact week and price/i);
+  assert.match(vm.runInContext('T.en.tblCaption', translations), /exact week and price/i);
+});
+
+test('chart preserves native selects and grade pressed-state controls', () => {
+  const controls = chartSource.match(/<div class="qc-row">([\s\S]*?)<\/div>/)?.[1] || '';
+  assert.deepEqual([...controls.matchAll(/<select id="([^"]+)"/g)].map(match => match[1]), ['qc-prov', 'qc-crop']);
+  const grades = chartSource.match(/<div class="grade-row"[\s\S]*?<\/div>/)?.[0] || '';
+  for (const grade of ['A', 'B', 'C', 'D']) {
+    assert.match(grades, new RegExp(`<button class="grade-btn[^>]*data-grade="${grade}"[^>]*aria-pressed="(?:true|false)"`));
+  }
+  assert.doesNotMatch(controls, /role\s*=\s*["'](?:listbox|combobox)["']/i);
+});
+
+test('chart synchronizes grade pressed state with hydrated selection', () => {
+  const isolated = loadChart();
+  const { context, document } = isolated;
+  const grades = ['A', 'B', 'C', 'D'].map(grade => {
+    const button = document.register(makeElement('button', 'grade-btn'));
+    button.dataset.grade = grade;
+    return button;
+  });
+
+  vm.runInContext("state.grade = 'C'; syncGradeButtons();", context);
+  grades.forEach(button => {
+    const selected = button.dataset.grade === 'C';
+    assert.equal(button.getAttribute('aria-pressed'), selected ? 'true' : 'false');
+    assert.equal(button.classList.contains('active'), selected);
+  });
+});
+
+test('chart share and CSV actions expose truthful busy and completion states', async () => {
+  const isolated = loadChart();
+  const { context, document } = isolated;
+  const shareButton = document.register(makeElement('button'), 'chart-share-btn');
+  const csvButton = document.register(makeElement('button'), 'csv-btn');
+  assert.match(chartInlineSource, /\$\('chart-share-btn'\)\.addEventListener\('click', shareChart\)/);
+  assert.match(chartInlineSource, /\$\('csv-btn'\)\.addEventListener\('click', exportChartCSV\)/);
+  let finishShare;
+  context.navigator.share = () => new Promise(resolve => { finishShare = resolve; });
+
+  const share = context.shareChart();
+  assert.equal(shareButton.dataset.uiState, 'busy');
+  await Promise.resolve();
+  assert.equal(shareButton.dataset.uiState, 'busy', 'share stays busy until the native operation resolves');
+  finishShare();
+  await share;
+  assert.equal(shareButton.dataset.uiState, 'idle');
+  assert.equal(shareButton.getAttribute('aria-busy'), 'false');
+
+  context.navigator.share = () => Promise.reject({ name: 'AbortError' });
+  const cancelled = context.shareChart();
+  assert.equal(shareButton.dataset.uiState, 'busy');
+  const cancelledResult = await cancelled;
+  assert.equal(cancelledResult.ok, false);
+  assert.equal(shareButton.dataset.uiState, 'error');
+
+  vm.runInContext("state.crop = 'durian'; state.prov = 'rayong';", context);
+  const csv = context.exportChartCSV();
+  assert.equal(csv.ok, true, csv.error && (csv.error.stack || csv.error.message));
+  assert.equal(csvButton.dataset.uiState, 'idle');
+  assert.equal(isolated.clickedAnchor.download, 'price-durian-rayong.csv');
+  assert.equal(isolated.revokedUrl, 'blob:test');
+  assert.match(isolated.createdBlob.parts[0], new RegExp(String(vm.runInContext('CUR_WEEK', context))));
+  assert.match(isolated.createdBlob.parts[0], /ย้อนหลัง|History/);
+
+  context.Blob = class FailingBlob { constructor() { throw new Error('blob unavailable'); } };
+  const failedCsv = context.exportChartCSV();
+  assert.equal(failedCsv.ok, false);
+  assert.equal(csvButton.dataset.uiState, 'error');
+});
+
+test('chart rerender refreshes shared provenance state after selection changes', () => {
+  const isolated = loadChart();
+  const { context } = isolated;
+  vm.runInContext(`
+    let badgeRefreshes = 0;
+    renderChart = function() {};
+    renderSignals = function() {};
+    renderSeason = function() {};
+    renderStats = function() {};
+    renderTable = function() {};
+    flashUpdate = function() {};
+    updateLiveBadge = function() { badgeRefreshes += 1; };
+    renderPriceChart();
+  `, context);
+  assert.equal(vm.runInContext('badgeRefreshes', context), 1);
 });
 
 test('currentModelWeek is UTC-stable and constrained to model weeks 1..52', () => {

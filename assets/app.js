@@ -344,6 +344,7 @@ th: {
   todayLbl:'วันนี้', wk:'สัปดาห์ที่', baht:'บาท/หน่วย',
   chartAriaTpl:'กราฟราคา {crop} 26 สัปดาห์ พร้อมพยากรณ์ 4 สัปดาห์',
   chartNote:'ข้อมูลจำลองจากแบบจำลองฤดูกาล (mock) ไม่ใช่ราคาตลาดจริง · ใช้เป็นแนวทางศึกษาทิศทางเท่านั้น',
+  chartDataHint:'เปิดตารางแบบขยายด้านล่างเพื่ออ่านค่าสัปดาห์และราคาที่แน่นอน',
   nowTrendUp:'ขยับขึ้น', nowTrendDown:'ขยับลง', nowTrendFlat:'ทรงตัว', last5w:'เทียบ 5 สัปดาห์ก่อน',
   sigTitle:'สัญญาณ 4 ปัจจัย ที่ประมวลผลร่วมกัน',
   sigSub:'รวมเป็นคำแนะนำเดียวแบบ ensemble · ไม่มีสัญญาณใดตัดสินใจเพียงลำพัง กด "ทำไม" เพื่อดูเหตุผล',
@@ -378,7 +379,7 @@ th: {
   repTip:'ข้อมูลนี้เก็บใน localStorage ของเบราว์เซอร์คุณเท่านั้น ไม่มีการส่งไปยังเซิร์ฟเวอร์ ในเวอร์ชันจริงจะถูกส่งเข้าระบบเพื่อช่วยให้ทุกคนเห็นราคาตลาดสด',
   repSaved:'บันทึกรายงานแล้ว ขอบคุณครับ!', repBad:'กรุณากรอกราคาที่ถูกต้อง',
   qcProv:'จังหวัด', qcCrop:'พืช', chartShare:'แชร์ราคานี้',
-  tblTitle:'ตารางตัวเลขราคา', tblWeek:'สัปดาห์ที่', tblMonth:'เดือน', tblPrice:'ราคา', tblType:'ประเภท',
+  tblTitle:'ตารางตัวเลขราคา', tblCaption:'ตารางนี้แสดงค่าสัปดาห์และราคาที่แน่นอนของข้อมูลย้อนหลังและพยากรณ์', tblWeek:'สัปดาห์ที่', tblMonth:'เดือน', tblPrice:'ราคา', tblType:'ประเภท',
   tblHist:'ย้อนหลัง', tblFore:'พยากรณ์', tblExport:'ดาวน์โหลด CSV', csvDone:'ดาวน์โหลดไฟล์แล้ว',
   range26Lbl:'ช่วงราคา 26 สัปดาห์', minLbl:'ต่ำสุด', maxLbl:'สูงสุด', avgLbl:'เฉลี่ย',
   recReasons:'เหตุผลประกอบคำแนะนำ',
@@ -481,6 +482,7 @@ en: {
   todayLbl:'Today', wk:'Week', baht:'per unit',
   chartAriaTpl:'{crop} price chart, 26 weeks with 4-week forecast',
   chartNote:'Simulated data from a seasonal model (mock) · not real market prices. Use for direction only.',
+  chartDataHint:'Open the expandable table below for exact week and price values.',
   nowTrendUp:'Rising', nowTrendDown:'Falling', nowTrendFlat:'Flat', last5w:'vs 5 weeks ago',
   sigTitle:'4 signals combined into one',
   sigSub:'Ensemble recommendation · no single signal decides alone. Tap "Why" to see each reason.',
@@ -514,7 +516,7 @@ en: {
   repTip:'Reports are stored in this browser\u2019s localStorage only; nothing is sent to a server. The real version will feed them into the system so everyone sees fresher prices.',
   repSaved:'Report saved · thank you!', repBad:'Please enter a valid price',
   qcProv:'Province', qcCrop:'Crop', chartShare:'Share price',
-  tblTitle:'Price table', tblWeek:'Week', tblMonth:'Month', tblPrice:'Price', tblType:'Type',
+  tblTitle:'Price table', tblCaption:'Exact week and price values for the historical data and forecast.', tblWeek:'Week', tblMonth:'Month', tblPrice:'Price', tblType:'Type',
   tblHist:'History', tblFore:'Forecast', tblExport:'Download CSV', csvDone:'File downloaded',
   range26Lbl:'26-week range', minLbl:'Low', maxLbl:'High', avgLbl:'Avg',
   recReasons:'Why this verdict',
@@ -721,14 +723,25 @@ function shareVerdict(){
   const text = payload.text;
   if(navigator.share){
     try{
-      const pending = navigator.share(payload);
-      return pending && typeof pending.catch === 'function' ? pending.catch(function(){}) : pending;
-    }catch(e){ return; }
+      return Promise.resolve(navigator.share(payload)).then(
+        function(){ return { ok: true }; },
+        function(error){ return { ok: false, error: error }; }
+      );
+    }catch(error){ return Promise.resolve({ ok: false, error: error }); }
   }
   if(navigator.clipboard && navigator.clipboard.writeText){
-    return navigator.clipboard.writeText(text).then(function(){ toast(t.shareCopied); }).catch(function(){ toast(text); });
+    try{
+      return Promise.resolve(navigator.clipboard.writeText(text)).then(
+        function(){ toast(t.shareCopied); return { ok: true }; },
+        function(error){ toast(text); return { ok: false, error: error }; }
+      );
+    }catch(error){
+      toast(text);
+      return Promise.resolve({ ok: false, error: error });
+    }
   }else{
     toast(text);
+    return Promise.resolve({ ok: false, unsupported: true });
   }
 }
 function shareLine(){

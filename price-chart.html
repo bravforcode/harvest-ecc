@@ -110,7 +110,7 @@
   </div>
 
   <section id="price" class="panel" aria-labelledby="price-title" hidden>
-    <h2 id="price-title">แนวโน้มราคา 26 สัปดาห์ + พยากรณ์ 4 สัปดาห์</h2>
+    <h1 id="price-title">แนวโน้มราคา 26 สัปดาห์ + พยากรณ์ 4 สัปดาห์</h1>
     <p class="sub" id="price-sub"></p>
     <div class="qc-row">
       <label class="qc-lbl" for="qc-prov" data-i18n="qcProv">จังหวัด</label>
@@ -146,9 +146,10 @@
       <span><i class="sw-band" style="background:rgba(201,146,46,.22)"></i><span data-i18n="legBand">ช่วงคาดการณ์</span></span>
     </div>
     <div class="chart-box">
-      <svg id="chart-svg" viewBox="0 0 1000 330" role="img" aria-label="กราฟราคาย้อนหลัง 26 สัปดาห์ พร้อมพยากรณ์"></svg>
+      <svg id="chart-svg" viewBox="0 0 1000 330" role="img" aria-label="กราฟราคาย้อนหลัง 26 สัปดาห์ พร้อมพยากรณ์" aria-describedby="chart-data-hint"></svg>
       <div id="tip" role="tooltip"></div>
     </div>
+    <p class="chart-note" id="chart-data-hint" data-i18n="chartDataHint">เปิดตารางแบบขยายด้านล่างเพื่ออ่านค่าสัปดาห์และราคาที่แน่นอน</p>
     <p class="chart-note" id="chart-note"></p>
     <details class="tbl-details" id="tbl-details">
       <summary>
@@ -156,7 +157,8 @@
         <span data-i18n="tblTitle">ตารางตัวเลขราคา</span>
       </summary>
       <div class="tbl-wrap">
-        <table id="price-table">
+        <table id="price-table" aria-describedby="chart-data-hint">
+          <caption data-i18n="tblCaption">ตารางนี้แสดงค่าสัปดาห์และราคาที่แน่นอนของข้อมูลย้อนหลังและพยากรณ์</caption>
           <thead>
             <tr><th data-i18n="tblWeek">สัปดาห์ที่</th><th data-i18n="tblMonth">เดือน</th><th data-i18n="tblPrice">ราคา</th><th data-i18n="tblChg">Δ%</th><th data-i18n="tblType">ประเภท</th></tr>
           </thead>
@@ -469,12 +471,14 @@ function renderSeason(){
 }
 
 function renderPriceChart(){
+  syncGradeButtons();
   renderChart();
   renderSignals();
   renderSeason();
   renderStats();
   renderTable();
   flashUpdate();
+  updateLiveBadge();
 }
 
 function buildQc(){
@@ -550,6 +554,49 @@ function exportCSV(){
   document.body.appendChild(a); a.click(); a.remove();
   URL.revokeObjectURL(a.href);
   toast(t.csvDone);
+  return { ok: true, filename: a.download };
+}
+
+function shareChart(){
+  const btn = $('chart-share-btn');
+  UI.setButtonState(btn, 'busy');
+  let pending;
+  try{
+    pending = shareVerdict();
+  }catch(error){
+    UI.setButtonState(btn, 'error');
+    return Promise.resolve({ ok: false, error: error });
+  }
+  return Promise.resolve(pending).then(function(result){
+    const outcome = result || { ok: true };
+    UI.setButtonState(btn, outcome.ok === false ? 'error' : 'idle');
+    return outcome;
+  }, function(error){
+    UI.setButtonState(btn, 'error');
+    return { ok: false, error: error };
+  });
+}
+
+function exportChartCSV(){
+  const btn = $('csv-btn');
+  UI.setButtonState(btn, 'busy');
+  try{
+    const result = exportCSV();
+    const outcome = result || { ok: true };
+    UI.setButtonState(btn, outcome.ok === false ? 'error' : 'idle');
+    return outcome;
+  }catch(error){
+    UI.setButtonState(btn, 'error');
+    return { ok: false, error: error };
+  }
+}
+
+function syncGradeButtons(){
+  document.querySelectorAll('.grade-btn').forEach(function(button){
+    const on = button.dataset.grade === state.grade;
+    button.classList.toggle('active', on);
+    button.setAttribute('aria-pressed', on ? 'true' : 'false');
+  });
 }
 
 document.addEventListener('DOMContentLoaded', function(){
@@ -576,9 +623,9 @@ document.addEventListener('DOMContentLoaded', function(){
     persistCfg({ crop: state.crop });
     renderPriceChart();
   });
-  $('chart-share-btn').addEventListener('click', shareVerdict);
+  $('chart-share-btn').addEventListener('click', shareChart);
   $('line-share-btn').addEventListener('click', shareLine);
-  $('csv-btn').addEventListener('click', exportCSV);
+  $('csv-btn').addEventListener('click', exportChartCSV);
 
   initHeaderControls(function(){ buildQc(); renderPriceChart(); });
   applyI18nDom();
