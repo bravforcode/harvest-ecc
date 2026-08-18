@@ -4,13 +4,15 @@
   GET /api/push-check — guarded to Vercel cron traffic only (user-agent
   'vercel-cron/1.0' or the x-vercel-cron header; plain curl hits get 403).
 
-  HONEST LIMITATION: subscriptions live in the in-memory Map of the serverless
-  instance that registered them (see api/push.js). A cron invocation is routed
-  to an ARBITRARY warm instance, so it only ever sees the subs that instance
-  registered itself. Until subscriptions move to shared storage (Vercel KV /
-  Supabase — see docs/PUSH-SETUP.md), alerts fire only for subscribers that
-  happen to share the same warm instance, and cold starts lose everything.
-  This is a scaffold, not a production notification pipeline.
+  Alerts are PERIODIC: subscriptions live in Supabase `push_subs` (written by
+  POST /api/push via service-role — shared across serverless instances, so a
+  cron invocation sees every sub regardless of which instance it lands on).
+  While a price stays above a sub's threshold, sendPushes re-alerts at most
+  once per its per-sub re_alert_interval (daily: 20h margin — the cron runs
+  daily; weekly: 7 days minus a 4h jitter margin) and stops entirely once re_alert_count
+  reaches maxReAlerts (3) per above-threshold period, resetting when the price
+  drops back below the threshold. Memory-only fallback (no Supabase env)
+  keeps the old per-instance limitation.
 */
 'use strict';
 const { fetchPrices } = require('./prices.js');

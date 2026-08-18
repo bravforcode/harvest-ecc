@@ -83,6 +83,24 @@ Remaining honest limits:
   between runs are only caught on the next run.
 - `VAPID_*` keys are normalized in code (trailing `\r\n"` from the dashboard
   paste no longer breaks `web-push` — verified against prod 2026-08-17).
+- Periodic re-alerts are capped: while a price stays above a sub's threshold
+  the cron re-alerts at most once per the sub's `re_alert_interval` — `daily`
+  (default, 20h margin — the cron runs daily) or `weekly` (7 days minus a 4h
+  jitter margin) —
+  and stops after `re_alert_count` reaches `maxReAlerts` (3) per
+  above-threshold period. The counter resets when the price drops back below
+  the threshold, so each new crossing gets a fresh budget of 3 alerts
+  (migrations `20260817040000_push_subs_re_alert_cap.sql` +
+  `20260817050000_push_subs_re_alert_interval.sql`).
+- Each subscription's re-alert frequency is editable from the **/watch** panel
+  (select next to each alert → ทุกวัน/ทุกสัปดาห์ · Daily/Weekly), stored in
+  `push_subs.re_alert_interval` via `setMyPushInterval` (RLS-scoped).
+- **Deploy ordering:** apply migrations `20260817030000`, `20260817040000`
+  and `20260817050000` in the Supabase Dashboard BEFORE deploying — the cron
+  SELECT references `last_sent_at` + `re_alert_count` + `re_alert_interval`;
+  if any column is missing, PostgREST errors on the unknown column and the
+  cron silently returns `{sent:0, checked:0}` (no alerts at all) until the
+  migration lands.
 
 ## 6. Push events in the service worker (future work)
 

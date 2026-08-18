@@ -29,6 +29,40 @@ registerRoute(
 /* /api/ is never cached — always hit the server (fresh prices only) */
 registerRoute(({ url }) => url.pathname.startsWith('/api/'), new NetworkOnly());
 
+/* ---------- offline outbox: Background Sync tells the page to flush ---------- */
+/* Farmer reports submitted offline are queued in IndexedDB (src/lib/outbox.ts)
+   and flushed when the browser regains connectivity. Chrome/Edge/Android fire
+   this 'sync' event; we relay it to open pages, which run flushOutbox(). */
+/* SyncEvent (Background Sync API) is not in the TS webworker lib types, so
+   narrow from a plain Event manually — the tag is all we need. Casting the
+   handler to EventListener keeps the addEventListener overloads happy. */
+self.addEventListener('sync', ((event: Event) => {
+  const e = event as ExtendableEvent & { tag?: string };
+  if (e.tag === 'rtp-outbox-flush') {
+    e.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+        .then(clients => {
+          for (const c of clients) c.postMessage({ type: 'rtp-outbox-flush' });
+        })
+    );
+  }
+}) as EventListener);
+
+/* ---------- push hygiene: re-subscribe when the browser rotates the key ---------- */
+/* When a push subscription expires or the key rotates (pushsubscriptionchange),
+   the browser needs us to re-subscribe. The VAPID application server key can't
+   be read from the gone subscription, so we ask any open page to re-subscribe
+   through its existing PushToggle flow (which has the key + userId + threshold
+   context). If no page is open, PushToggle re-syncs on next load anyway. */
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+      .then(clients => {
+        for (const c of clients) c.postMessage({ type: 'rtp-resubscribe' });
+      })
+  );
+});
+
 /* ---------- web push (price alerts) ---------- */
 self.addEventListener('push', (event: PushEvent) => {
   let title = 'Harvest Trend';

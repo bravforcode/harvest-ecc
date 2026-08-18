@@ -7,6 +7,7 @@ import { Bell, BellOff } from 'lucide-react';
 import { useApp } from '@/lib/app-context';
 import { T } from '@/lib/i18n';
 import { getThresholds } from '@/lib/thresholds';
+import { ensureAnonSession } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
@@ -44,6 +45,24 @@ export function PushToggle() {
       .then(sub => { if (on) setEnabled(!!sub); })
       .catch(() => { /* SW unavailable — leave the button in the default state */ });
     return () => { on = false; };
+  }, []);
+
+  /* push hygiene: the SW fired pushsubscriptionchange (key rotation / expiry)
+     and asked us to re-subscribe with the stored VAPID key + threshold
+     context. Only reacts when the browser has no subscription anymore — the
+     common case where a re-subscribe is actually needed. */
+  useEffect(() => {
+    const onMsg = (ev: MessageEvent) => {
+      if (!ev.data || ev.data.type !== 'rtp-resubscribe') return;
+      if (!('PushManager' in window) || !VAPID_PUBLIC_KEY) return;
+      void navigator.serviceWorker.getRegistration()
+        .then(reg => (reg ? reg.pushManager.getSubscription() : null))
+        .then(sub => { if (!sub) void toggle(); })
+        .catch(() => {});
+    };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!VAPID_PUBLIC_KEY) return null; // feature disabled at build time
@@ -88,13 +107,17 @@ export function PushToggle() {
       const p256dh = bufToB64(sub.getKey('p256dh'));
       const auth = bufToB64(sub.getKey('auth'));
       if (!p256dh || !auth) { toast(t.pushFail, 'err'); return; }
-      /* attach the first price threshold (if any) so the daily cron can alert */
+      /* attach the first price threshold (if any) so the daily cron can alert;
+         owner the sub to the anon session uid so /watch can list + manage it
+         through the per-user RLS policy (null when Supabase isn't configured) */
       const thr = getThresholds()[0] ?? null;
+      const userId = await ensureAnonSession();
       const res = await fetch('api/push', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           sub: { endpoint: sub.endpoint, p256dh, auth },
+          userId: userId ?? undefined,
           threshold: thr ? { p: thr.p, c: thr.c, price: thr.price } : undefined
         })
       });

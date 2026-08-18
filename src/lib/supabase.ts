@@ -27,6 +27,21 @@ interface SupabaseLike {
   from(table: string): any;
 }
 
+/** A push subscription row owned by the current user (push_subs table).
+ *  Viewed through the per-user RLS policy (auth.uid() = user_id) — see
+ *  migration 20260817020000_push_subs_user_rls.sql. */
+export interface PushSub {
+  endpoint: string;
+  crop: string | null;
+  province: string | null;
+  threshold_price: number | null;
+  /** ISO timestamp of the most recent alert sent for this sub (null = never sent yet). */
+  last_sent_at: string | null;
+  /** How often this sub re-alerts while the price stays above its threshold. */
+  re_alert_interval: 'daily' | 'weekly';
+  created_at: string;
+}
+
 /** A submitted farmer price report row (price_reports table). */
 export interface PriceReport {
   id: string;
@@ -54,6 +69,127 @@ export interface PriceReportInput {
 }
 
 export type SubmitResult = { ok: true; id: string } | { ok: false; reason: string };
+
+/* --- per-user push subscriptions (RLS-scoped, no service-role on client) --- */
+
+/**
+ * Ensure an auth session exists (anonymous sign-in when there's none) and
+ * return the current user id, or null when Supabase is unavailable / sign-in
+ * is disabled. Anonymous users are real auth.users rows, so RLS policies
+ * (auth.uid() = user_id) treat them like any other user.
+ */
+export async function ensureAnonSession(): Promise<string | null> {
+  const supabase = await ensureClient();
+  if (!supabase) return null;
+  try {
+    const { data } = await supabase.auth.getSession();
+    const session = data?.session as { user?: { id?: string } } | null;
+    if (session?.user?.id) return session.user.id;
+    /* no session yet → anonymous sign-in (must be enabled in the dashboard) */
+    const { error } = await supabase.auth.signInAnonymously();
+    if (error) return null;
+    const again = await supabase.auth.getSession();
+    const s2 = again.data?.session as { user?: { id?: string } } | null;
+    return s2?.user?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** List the CURRENT user's push subscriptions (RLS filters to own rows).
+ *  Returns null when the query itself fails (e.g. the push_subs_user_rls
+ *  migration hasn't been applied and the user_id column doesn't exist yet) —
+ *  the UI must distinguish that from a genuinely empty list, or it would
+ *  silently tell the user to go enable notifications for a schema problem. */
+export async function getMyPushSubs(): Promise<PushSub[] | null> {
+  const supabase = await ensureClient();
+  if (!supabase) return null;
+  const uid = await ensureAnonSession();
+  if (!uid) return null;
+  try {
+    const { data, error } = await supabase
+      .from('push_subs')
+      .select('endpoint,crop,province,threshold_price,last_sent_at,re_alert_interval,created_at')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false });
+    if (error || !Array.isArray(data)) return null;
+    // numeric columns come back as strings — normalize to number | null
+    return (data as unknown as PushSub[]).map((row) => ({
+      ...row,
+      threshold_price: row.threshold_price == null ? null : Number(row.threshold_price),
+      // text enum: anything not 'weekly' is treated as the daily default
+      re_alert_interval: row.re_alert_interval === 'weekly' ? 'weekly' : 'daily',
+    }));
+  } catch {
+    return null;
+  }
+}
+
+/** Update the CURRENT user's own subscription threshold (RLS-checked).
+ *  Returns true only when a row was ACTUALLY updated — RLS filters
+ *  unauthorized/unknown endpoints to 0 rows, so `!error` alone would be a
+ *  silent no-op that lies to the caller. */
+export async function setMyPushThreshold(
+  endpoint: string,
+  crop: string,
+  province: string,
+  price: number,
+): Promise<boolean> {
+  const supabase = await ensureClient();
+  if (!supabase) return false;
+  try {
+    /* reset last_sent_at so a freshly-edited threshold alerts promptly on the
+       next cron run when crossed — otherwise the periodic cooldown (20h)
+       would make the user wait up to a day for the new target to fire. Also
+       reset re_alert_count so the new threshold gets a fresh alert budget
+       instead of inheriting the old period's exhausted cap. */
+    const { data, error } = await supabase
+      .from('push_subs')
+      .update({ crop, province, threshold_price: price, last_sent_at: null, re_alert_count: 0 })
+      .eq('endpoint', endpoint)
+      .select('endpoint');
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Update the CURRENT user's own subscription re-alert frequency (RLS-checked).
+ *  Returns true only when a row was ACTUALLY updated (see setMyPushThreshold). */
+export async function setMyPushInterval(
+  endpoint: string,
+  interval: 'daily' | 'weekly',
+): Promise<boolean> {
+  const supabase = await ensureClient();
+  if (!supabase) return false;
+  try {
+    const { data, error } = await supabase
+      .from('push_subs')
+      .update({ re_alert_interval: interval })
+      .eq('endpoint', endpoint)
+      .select('endpoint');
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
+
+/** Remove the CURRENT user's own subscription (RLS-checked).
+ *  Returns true only when a row was actually deleted (see setMyPushThreshold). */
+export async function removeMyPushSub(endpoint: string): Promise<boolean> {
+  const supabase = await ensureClient();
+  if (!supabase) return false;
+  try {
+    const { data, error } = await supabase
+      .from('push_subs')
+      .delete()
+      .eq('endpoint', endpoint)
+      .select('endpoint');
+    return !error && Array.isArray(data) && data.length > 0;
+  } catch {
+    return false;
+  }
+}
 
 /* --- env gate ----------------------------------------------------------- */
 

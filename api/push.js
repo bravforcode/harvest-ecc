@@ -17,6 +17,38 @@
 const MAX_SUBS = 100;
 const memSubs = new Map(); // fallback store: endpoint -> { sub, threshold }
 
+/* Module internals + test seams (see tests/push.test.js): the in-memory
+   fallback store, an injectable web-push so unit tests don't need a real
+   one, and the retry backoff schedule (ms between attempts). */
+const _internals = {
+  subs: memSubs,
+  webpush: null,             // test seam: fake web-push module
+  supabaseClient: null,      // test seam: fake Supabase client (sendPushes)
+  retryDelays: [400, 1200],  // backoff before retry 1 and retry 2 (2 retries max)
+  retryBudgetMs: 8000,       // hard cap on TOTAL backoff across one sendPushes run
+  minIntervalMs: 20 * 60 * 60 * 1000, // periodic: re-alert at most every 20h per sub (default, 'daily')
+  weeklyIntervalMs: 7 * 24 * 60 * 60 * 1000 - 4 * 60 * 60 * 1000, // 'weekly': 7 days minus 4h jitter margin (cron runs daily)
+  maxReAlerts: 3             // periodic: stop after this many alerts per above-threshold period
+};
+
+/* Transient push-service failures worth retrying: rate-limit (429), 5xx
+   service outages, and network-level errors (no statusCode — ECONNRESET /
+   timeouts from the transport layer). 404/410 are permanent (subscription
+   expired/removed) — handled by dropping the sub, never retried.
+
+   StatusCode-less PROGRAMMER errors (TypeError, bad arguments, throw
+   undefined) are NOT treated as transient — retrying them would just waste
+   the backoff budget and fail identically. */
+const NET_ERROR_CODE = /^(ECONN|ETIMEDOUT|ENOTFOUND|EPIPE|EAI_AGAIN|UND_ERR)/i;
+const NET_ERROR_MSG = /network|socket|timed out|ETIMEDOUT|ECONN|fetch failed|ERR_HTTP2/i;
+function isTransientError(err){
+  if(!err) return false;
+  const c = Number(err.statusCode);
+  if(Number.isFinite(c) && c > 0) return c === 429 || (c >= 500 && c <= 599);
+  return NET_ERROR_CODE.test(String(err.code || '')) || NET_ERROR_MSG.test(String(err.message || ''));
+}
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 /* VAPID keys from the Vercel dashboard sometimes carry trailing whitespace /
    quote characters (e.g. pasted as "KEY\r\n" or "KEY"). web-push rejects
    anything that isn't strict URL-safe base64, so normalize before use. */
@@ -84,12 +116,21 @@ module.exports = async function handler(req, res){
   const threshold = (body.threshold && typeof body.threshold === 'object' && body.threshold.price > 0)
     ? { p: String(body.threshold.p), c: String(body.threshold.c), price: Number(body.threshold.price) }
     : null;
+  /* owner for per-user RLS (see migration 20260817020000_push_subs_user_rls.sql):
+     the client passes its own Supabase auth uid (anon session). Prototype-level
+     trust: we validate the shape, not the signature — a forged uid only ever
+     misattributes a subscription, never escalates read/write on someone else's
+     rows, because RLS still gates every client query by auth.uid(). */
+  const userId = (typeof body.userId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.userId))
+    ? body.userId
+    : null;
 
   if(sb){
     const { error } = await sb.from('push_subs').upsert({
       endpoint: s.endpoint,
       p256dh: s.p256dh,
       auth: s.auth,
+      user_id: userId,
       crop: threshold ? threshold.c : null,
       province: threshold ? threshold.p : null,
       threshold_price: threshold ? threshold.price : null
@@ -111,8 +152,22 @@ module.exports = async function handler(req, res){
 /*
   Cron helper (used by api/push-check.js): for every registered subscription
   with a threshold, fetch current prices once and notify when the target is
-  crossed (current price >= threshold). One-shot: the threshold is cleared
-  after a successful send. 404/410 = expired subscription — dropped.
+  crossed (current price >= threshold). PERIODIC (replaces one-shot): the
+  threshold is KEPT after a successful send and last_sent_at is stamped, so
+  later cron runs re-alert while the price stays above the target — at most
+  once per minIntervalMs (default 20h). CAP: each sub also carries
+  re_alert_count; after maxReAlerts alerts in one above-threshold period
+  (default 3), sendPushes stops until the price drops back below the
+  threshold, which resets the counter (so a long price run can't spam the
+  user forever). 404/410 = expired subscription —
+  dropped (no retry). Transient failures (429, 5xx, network) are retried up
+  to 2× with backoff; if still failing the sub is kept for the next cron run
+  and the error surfaced. At-least-once semantics: a timeout/connection-reset
+  retry MAY double-deliver if the first request actually landed at FCM
+  (web-push carries no collapse key) — acceptable for price alerts, where a
+  duplicate beats a miss. Worst-case retry budget ≈ 1.6s per failing sub,
+  capped at retryBudgetMs TOTAL across the whole run so a failing push
+  service can't blow the serverless function timeout on a large batch.
 */
 
 /* Resolve the price the client would show for (crop, prov): exact live →
@@ -146,16 +201,18 @@ async function currentPriceFor(prices, crop, prov){
 async function sendPushes(fetchPrices){
   const pub = cleanVapidKey(process.env.VAPID_PUBLIC_KEY), priv = cleanVapidKey(process.env.VAPID_PRIVATE_KEY);
   if(!pub || !priv) return { sent: 0, checked: 0, note: 'VAPID keys not configured' };
-  let webpush = null;
-  try{ webpush = require('web-push'); }
-  catch{ return { sent: 0, checked: 0, note: 'web-push not installed (bun add web-push)' }; }
+  let webpush = _internals.webpush;
+  if(!webpush){
+    try{ webpush = require('web-push'); }
+    catch{ return { sent: 0, checked: 0, note: 'web-push not installed (bun add web-push)' }; }
+  }
   webpush.setVapidDetails('mailto:harvest@example.com', pub, priv);
 
-  const sb = await getClient();
+  const sb = _internals.supabaseClient || await getClient();
   let entries = [];
   if(sb){
     const { data, error } = await sb.from('push_subs')
-      .select('endpoint,p256dh,auth,crop,province,threshold_price')
+      .select('endpoint,p256dh,auth,crop,province,threshold_price,last_sent_at,re_alert_count,re_alert_interval')
       .not('threshold_price', 'is', null)
       .limit(MAX_SUBS);
     if(!error && data){
@@ -163,7 +220,10 @@ async function sendPushes(fetchPrices){
         .filter(r => r.threshold_price !== null)
         .map(r => ({
           sub: { endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth },
-          threshold: { p: r.province, c: r.crop, price: Number(r.threshold_price) }
+          threshold: { p: r.province, c: r.crop, price: Number(r.threshold_price) },
+          lastSentAt: r.last_sent_at ? new Date(r.last_sent_at).getTime() : 0,
+          reAlertCount: r.re_alert_count == null ? 0 : Number(r.re_alert_count),
+          reAlertInterval: r.re_alert_interval === 'weekly' ? 'weekly' : 'daily'
         }));
     }
   }else{
@@ -174,45 +234,101 @@ async function sendPushes(fetchPrices){
   if(!entries.length) return { sent: 0, checked: 0 };
 
   const prices = await fetchPrices(); // [{crop, prov, price, unit, ...}]
+  const retryStart = Date.now(); // run-wide retry budget clock
   let sent = 0, checked = 0;
   const errors = [];
   for(const entry of entries){
     const th = entry.threshold;
     checked++;
     const cur = await currentPriceFor(prices, th.c, th.p);
-    if(!cur || !(cur >= th.price)) continue;
+    const reAlertCount = entry.reAlertCount || 0;
+    /* no price data for this crop/prov this run — can't judge crossing, so
+       skip WITHOUT touching the re-alert budget: an unavailable price is NOT
+       a confirmed drop below the threshold, and resetting on a data outage
+       would hand the user a fresh alert budget they didn't earn */
+    if(!cur) continue;
+    /* price dropped back below the threshold → the above-threshold period
+       ended, so reset the re-alert budget: the next crossing starts fresh */
+    if(cur < th.price){
+      if(reAlertCount > 0){
+        if(sb){
+          await sb.from('push_subs').update({ re_alert_count: 0 }).eq('endpoint', entry.sub.endpoint);
+        }else if(memSubs.has(entry.sub.endpoint)){
+          memSubs.get(entry.sub.endpoint).reAlertCount = 0;
+        }
+      }
+      continue;
+    }
+    /* cap periodic re-alerts: after maxReAlerts alerts in one above-threshold
+       period, stop notifying until the price drops and resets the counter */
+    if(reAlertCount >= _internals.maxReAlerts) continue;
+    /* per-sub re-alert cadence: 'weekly' subs wait a full 7 days between
+       re-alerts, everything else keeps the default daily-ish 20h margin
+       (settable from the /watch panel → re_alert_interval) */
+    const intervalMs = entry.reAlertInterval === 'weekly' ? _internals.weeklyIntervalMs : _internals.minIntervalMs;
+    const lastSentAt = entry.lastSentAt || 0;
+    if(Date.now() - lastSentAt < intervalMs) continue;
+    const reAlert = lastSentAt > 0;
     const payload = JSON.stringify({
       title: 'Harvest Trend · รู้ทันราคา',
-      body: th.c + ' (' + th.p + ') ถึงเป้าหมาย ' + th.price + ' บาท — ตอนนี้ ' + cur + ' บาท'
+      body: th.c + ' (' + th.p + ') ' + (reAlert ? 'ยังอยู่เหนือเกณฑ์' : 'ถึงเป้าหมาย')
+        + ' ' + th.price + ' บาท — ตอนนี้ ' + cur + ' บาท'
     });
-    try{
-      /* web-push expects the browser PushSubscription shape ({ endpoint, keys }) —
-         our store keeps the keys flat (p256dh/auth), so normalize at send time */
-      await webpush.sendNotification({
-        endpoint: entry.sub.endpoint,
-        keys: { p256dh: entry.sub.p256dh, auth: entry.sub.auth }
-      }, payload);
-      sent++;
-      if(sb){
-        await sb.from('push_subs').update({ threshold_price: null }).eq('endpoint', entry.sub.endpoint);
-      }else if(memSubs.has(entry.sub.endpoint)){
-        memSubs.get(entry.sub.endpoint).threshold = null;
-      }
-    }catch(err){
-      if(err && (err.statusCode === 404 || err.statusCode === 410)){
-        if(sb){
-          await sb.from('push_subs').delete().eq('endpoint', entry.sub.endpoint);
-        }else{
-          memSubs.delete(entry.sub.endpoint);
+    /* web-push expects the browser PushSubscription shape ({ endpoint, keys }) —
+       our store keeps the keys flat (p256dh/auth), so normalize at send time */
+    const sub = { endpoint: entry.sub.endpoint, keys: { p256dh: entry.sub.p256dh, auth: entry.sub.auth } };
+    const delays = _internals.retryDelays;
+    const budget = _internals.retryBudgetMs;
+    let outcome = null; // {sent:true} | {dropped:true} | {err, retries}
+    for(let attempt = 0; attempt <= delays.length; attempt++){
+      try{
+        await webpush.sendNotification(sub, payload);
+        outcome = { sent: true };
+        break;
+      }catch(err){
+        if(err && (err.statusCode === 404 || err.statusCode === 410)){
+          outcome = { dropped: true }; // expired — drop now, never retry
+          break;
         }
-      }else{
-        /* surface everything else instead of swallowing it silently */
-        errors.push(String(err && err.message || err));
+        /* skip the backoff once the run-wide retry budget is spent, so a
+           failing push service can't exhaust the serverless timeout */
+        const budgetLeft = budget - (Date.now() - retryStart);
+        if(attempt < delays.length && isTransientError(err) && delays[attempt] <= budgetLeft){
+          await sleep(delays[attempt]); // exponential-ish backoff before retry
+          continue;
+        }
+        outcome = { err, retries: attempt }; // non-transient, exhausted, or budget spent
+        break;
       }
+    }
+    if(outcome.dropped){
+      if(sb){
+        await sb.from('push_subs').delete().eq('endpoint', entry.sub.endpoint);
+      }else{
+        memSubs.delete(entry.sub.endpoint);
+      }
+    }else if(outcome.sent){
+      sent++;
+      /* periodic: keep the threshold, stamp when it last fired so the next
+         cron run re-alerts while the price stays above the target, and bump
+         the re-alert budget so a long price run can't notify forever */
+      if(sb){
+        await sb.from('push_subs').update({
+          last_sent_at: new Date().toISOString(),
+          re_alert_count: reAlertCount + 1
+        }).eq('endpoint', entry.sub.endpoint);
+      }else if(memSubs.has(entry.sub.endpoint)){
+        memSubs.get(entry.sub.endpoint).lastSentAt = Date.now();
+        memSubs.get(entry.sub.endpoint).reAlertCount = reAlertCount + 1;
+      }
+    }else{
+      /* surface everything else instead of swallowing it silently */
+      const msg = String(outcome.err && outcome.err.message || outcome.err);
+      errors.push(msg + (outcome.retries > 0 ? ' (retried ' + outcome.retries + 'x)' : ''));
     }
   }
   return { sent, checked, errors }; // errors: [] on success (push-check passes it through)
 }
 
 module.exports.sendPushes = sendPushes;
-module.exports._internals = { subs: memSubs }; // memory fallback / debug
+module.exports._internals = _internals; // memory fallback / debug / test seams
