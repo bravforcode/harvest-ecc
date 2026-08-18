@@ -15,10 +15,12 @@ Alternatives were investigated with evidence:
 
 - `api.data.go.th` (official token route) — also `403` from Cloudflare egress
   at the root path (untested with a real token).
-- `agriapi.nabc.go.th` (OAE NABC API) — root page `200`, but every documented
-  endpoint (`/api/daily-prices`, `/api/weekly-prices`, …) returns `404`
-  "Cannot GET" both via curl and via a real browser — the API is not actually
-  exposed at those paths.
+- `agriapi.nabc.go.th` (OAE NABC API) — root page `200`, and the weekly
+  farmgate path **`/api/weekly-prices/commod?commod=<ไทย>` WORKS** (verified
+  again 2026-08-18: returns real records for 16 crops — see `api/nabc.js`).
+  The daily paths (`/api/daily-prices*`) still `404` "Cannot GET". NABC is
+  therefore a live source in `api/prices.js` (national `prov:'*'` fallback),
+  but it is fetched from Vercel directly, not via this mirror.
 - `opend.data.go.th` — reachable (302), token registration available at
   `/register_api/`.
 

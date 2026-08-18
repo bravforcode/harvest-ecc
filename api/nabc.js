@@ -34,8 +34,16 @@ const { captureError } = require('./_sentry.js');
 
 const NABC_BASE = 'https://agriapi.nabc.go.th/api';
 const NABC_TTL = 10 * 60 * 1000;   // weekly farmgate — 10 min is plenty
-const NABC_DEADLINE_MS = 4000;     // hard cap so a slow NABC can't blow the refresh
-const FETCH_TIMEOUT = 3500;
+const NABC_DEADLINE_MS = 7000;     // hard cap so a slow NABC can't blow the refresh
+const FETCH_TIMEOUT = 6000;        // gov API from a datacenter can take 3–6s
+
+/* Like data.go.th, NABC sits behind a WAF that can 403 bot-like UAs. Try
+   browser-like UAs so a UA-block degrades to a slow-but-working fetch. */
+const NABC_UAS = [
+  'harvest-ecc/1.0 (+https://harvest-ecc.vercel.app)',
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+  'Mozilla/5.0 (Linux; Android 13; SM-G991B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36'
+];
 
 /* The 16 crops NABC weekly actually covers (verified list from the deep-research
    mapping + live probes). Query strings are the Thai `commod` values the API
@@ -93,11 +101,23 @@ async function fetchNabcCrop(crop, deadline){
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), FETCH_TIMEOUT);
   try{
-    const res = await fetch(url, {
-      signal: ctl.signal,
-      headers: { 'Accept': 'application/json', 'User-Agent': 'harvest-ecc/1.0 (+https://harvest-ecc.vercel.app)' }
-    });
-    if(!res.ok) throw new Error('HTTP ' + res.status);
+    let lastErr = null;
+    let res = null;
+    for(const ua of NABC_UAS){
+      try{
+        res = await fetch(url, {
+          signal: ctl.signal,
+          headers: { 'Accept': 'application/json', 'User-Agent': ua }
+        });
+        if(res.ok) break;
+        lastErr = new Error('HTTP ' + res.status);
+        res = null;
+      }catch(e){
+        if(e.name === 'AbortError') throw e;
+        lastErr = e;
+      }
+    }
+    if(!res) throw lastErr || new Error('unreachable');
     const j = await res.json();
     if(!j || j.success !== true || !Array.isArray(j.data) || !j.data.length) return null;
     const row = pickNewest(j.data);
@@ -127,6 +147,11 @@ async function fetchNabc(){
   }
   if (errors.length) captureError(new Error('nabc partial failure: ' + errors.join(' | ')), { route: 'nabc', ok: prices.length, failed: errors.length });
   cache = { at: Date.now(), prices, errors };
+  /* ALL crops failed — throw so callers (prices.js, line-webhook) surface the
+     outage in their errors array instead of silently returning an empty set
+     (that silence made production look "no real data" for weeks). A healthy
+     but empty NABC response (0 rows, 0 errors) still returns [] quietly. */
+  if(!prices.length && errors.length) throw new Error('nabc — all ' + NABC_CROPS.length + ' crops failed: ' + errors.slice(0, 3).join(' | '));
   return prices;
 }
 

@@ -27,11 +27,19 @@ export function LiveBadge({ crop, prov }: LiveBadgeProps) {
 
   const entry = LiveData.get(crop, prov);
   const live = LiveData.ok && !!entry && entry.price > 0;
+  /* API is up but this crop+province has no official price yet (NABC/BOT/OAE
+     don't cover it) — the card shows the seasonal model estimate. Distinguish
+     this from a real network/API outage so we never claim "cannot connect"
+     when the price service is fine. */
+  const model = LiveData.ok && !live;
   const fileMode = typeof location !== 'undefined' && location.protocol === 'file:';
   let title: string, meta: string;
   if (live) {
     title = t.lbLiveTitle;
     meta = t.lbLiveMeta.replace('{t}', new Date().toTimeString().slice(0, 8));
+  } else if (model) {
+    title = t.lbModelTitle;
+    meta = t.lbModelMeta;
   } else if (fileMode) {
     title = t.lbFileTitle;
     meta = t.lbFileMeta;
@@ -48,12 +56,14 @@ export function LiveBadge({ crop, prov }: LiveBadgeProps) {
         className={`mt-3 flex w-fit max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-[0.75rem] ${
           live
             ? 'border-leaf/40 bg-leaf-tint text-forest'
-            : fileMode
-              ? 'border-line bg-paper text-moss'
-              : 'border-clay/40 bg-clay-soft text-clay'
+            : model
+              ? 'border-gold/40 bg-gold-soft text-gold'
+              : fileMode
+                ? 'border-line bg-paper text-moss'
+                : 'border-clay/40 bg-clay-soft text-clay'
         }`}
       >
-        <span className={`size-2 flex-none rounded-full ${live ? 'bg-leaf' : fileMode ? 'bg-moss/50' : 'bg-clay'}`} aria-hidden="true" />
+        <span className={`size-2 flex-none rounded-full ${live ? 'bg-leaf' : model ? 'bg-gold' : fileMode ? 'bg-moss/50' : 'bg-clay'}`} aria-hidden="true" />
         <span className="font-semibold">{title}</span>
         <span className="opacity-75">{meta}</span>
       </div>

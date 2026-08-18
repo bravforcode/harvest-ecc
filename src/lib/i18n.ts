@@ -39,6 +39,8 @@ export interface Dict {
   lbLiveMeta: string;
   lbOffTitle: string;
   lbOffMeta: string;
+  lbModelTitle: string;
+  lbModelMeta: string;
   lbFileTitle: string;
   lbFileMeta: string;
   liveRealLabel: string;
@@ -450,6 +452,7 @@ export const T: Record<Lang, Dict> = {
     liveNote: 'ราคาจริงจากหน่วยงานราชการ (data.go.th: สำนักงานจังหวัด / สำนักงานเศรษฐกิจการเกษตร + ธนาคารแห่งประเทศไทย) · อัปเดตอัตโนมัติทุก 10 วินาที · พื้นที่ที่ยังไม่มีข้อมูลราชการแสดงค่าประมาณจากแบบจำลองและมีป้ายกำกับ',
     lbLiveTitle: 'ราคาจริงจากหน่วยงาน', lbLiveMeta: 'อัปเดต {t} · ดึงอัตโนมัติทุก 10 วิ',
     lbOffTitle: 'ข้อมูลจำลอง', lbOffMeta: 'เชื่อมต่อราคาจริงไม่ได้ · กลับเป็นอัตโนมัติเมื่อออนไลน์',
+    lbModelTitle: 'ค่าประมาณจากแบบจำลอง', lbModelMeta: 'ยังไม่มีข้อมูลราชการสำหรับพืช/พื้นที่นี้ · ใช้ราคาจริงอัตโนมัติเมื่อมีข้อมูล',
     lbFileTitle: 'ข้อมูลจำลอง', lbFileMeta: 'เปิดเว็บที่ deploy แล้วเพื่อดูราคาจริง (harvest-ecc.vercel.app)',
     liveRealLabel: 'ราคาจริง · {src}',
     pickTitle: 'เลือกจังหวัดของคุณ', pickSub: 'เลือกจังหวัดจากรายการ หรือใช้ตำแหน่ง GPS · ครอบคลุม 77 จังหวัด',
@@ -695,6 +698,7 @@ export const T: Record<Lang, Dict> = {
     liveNote: 'Real prices from government agencies (data.go.th: Provincial Offices / OAE + Bank of Thailand) · auto-refreshed every 10 seconds · areas without official data show a clearly-labelled seasonal estimate.',
     lbLiveTitle: 'Live government price', lbLiveMeta: 'updated {t} · auto-refresh every 10s',
     lbOffTitle: 'Simulated data', lbOffMeta: 'cannot reach the price service · auto-recovers when online',
+    lbModelTitle: 'Seasonal estimate', lbModelMeta: 'no official price for this crop/area yet · switches to real data automatically when available',
     lbFileTitle: 'Simulated data', lbFileMeta: 'open the deployed site for live prices (harvest-ecc.vercel.app)',
     liveRealLabel: 'Real price · {src}',
     pickTitle: 'Pick your province', pickSub: 'Pick your province from the list, or use GPS · all 77 provinces',
