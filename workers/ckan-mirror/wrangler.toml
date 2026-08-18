@@ -9,13 +9,14 @@ compatibility_date = "2025-01-01"
 binding = "CKAN_KV"
 id = "eb3acec6ecc943fda3e64b925e48b28a"
 
-# Refresh the mirror every 6 hours (datasets update monthly; 6h keeps the
-# mirror warm without burning the free KV write quota). You can also trigger
-# an immediate refresh with: POST https://<worker>/refresh
-[triggers]
-crons = ["0 */6 * * *"]
+# PAUSED 2026-08-17: data.go.th WAF blocks this worker's egress (26/26 403),
+# so a scheduled refresh would only do permanently-failing work and overwrite
+# KV with an empty snapshot. Re-enable once an official token / DGA whitelist
+# unlocks the API from a datacenter, or trigger manually when needed:
+#   curl -X POST https://<worker>/refresh -H 'X-Refresh-Token: <secret>'
+# [triggers]
+# crons = ["0 */6 * * *"]
 
-# Optional: if set, POST /refresh requires this token in the
-# X-Refresh-Token header. Leave unset to allow open refresh calls.
-[vars]
-REFRESH_TOKEN = ""
+# POST /refresh requires the X-Refresh-Token header.
+# The token itself is set as a secret (never committed):
+#   npx wrangler secret put REFRESH_TOKEN
