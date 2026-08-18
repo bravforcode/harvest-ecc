@@ -14,6 +14,8 @@
 */
 'use strict';
 
+const { captureError } = require('./_sentry.js');
+
 const MAX_SUBS = 100;
 const memSubs = new Map(); // fallback store: endpoint -> { sub, threshold }
 
@@ -297,6 +299,7 @@ async function sendPushes(fetchPrices){
           await sleep(delays[attempt]); // exponential-ish backoff before retry
           continue;
         }
+        captureError(err, { route: 'push', endpoint: String(entry.sub.endpoint || '').slice(0, 64) });
         outcome = { err, retries: attempt }; // non-transient, exhausted, or budget spent
         break;
       }

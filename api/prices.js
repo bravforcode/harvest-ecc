@@ -38,6 +38,8 @@
 */
 'use strict';
 
+const { captureError } = require('./_sentry.js');
+
 /* NABC weekly farmgate (national). Lazy-required so tests of prices.js that
    never call refresh() don't even load it. */
 let _nabc = null;
@@ -560,6 +562,7 @@ module.exports = async function handler(req, res){
       prices
     });
   }catch(e){
+    captureError(e, { route: 'prices' });
     return res.status(502).json({ ok: false, error: e.message });
   }
 };
