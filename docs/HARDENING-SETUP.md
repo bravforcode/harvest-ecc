@@ -44,11 +44,27 @@ Sentry's free tier covers 5K errors/mo — enough for this traffic. (Do NOT use
 Highlight.io — it shut down 2026-02-28.)
 
 1. Create a project at sentry.io (React + Node options).
-2. Add `SENTRY_DSN` to Vercel env (serverless functions + the client via
-   `VITE_SENTRY_DSN` if you want browser errors).
-3. Wrap the serverless handlers you care about with `Sentry.captureException`
-   in a try/catch — `api/prices.js`, `api/weather.js`, `api/line-webhook.js`
-   already surface errors as JSON; Sentry just adds the log.
+2. Set env vars (Vercel → Settings → Environment Variables):
+   ```
+   # Client-side (build-time — Vite reads at bundle time):
+   VITE_SENTRY_DSN=https://xxxx@sentry.io/xxxx
+
+   # Server-side (runtime — api/_sentry.js reads at request time):
+   SENTRY_DSN=https://xxxx@sentry.io/xxxx
+
+   # Source maps (CI/CD only — optional, for readable stacks):
+   SENTRY_ORG=your-org-slug
+   SENTRY_PROJECT=your-project-slug
+   SENTRY_AUTH_TOKEN=sntrys_xxx
+   ```
+3. Client-side: `src/sentry.ts` is env-gated — only calls `Sentry.init()` when
+   `VITE_SENTRY_DSN` is set. Imported as the very first thing in `src/main.tsx`.
+4. Server-side: `api/_sentry.js` is env-gated — only loads `@sentry/node` when
+   `SENTRY_DSN` is set. Wired into `api/prices.js` and `api/weather.js` catch
+   blocks via `captureError(err, context)` (no-op when DSN is missing).
+5. Source maps: `vite.config.mts` includes `@sentry/vite-plugin` — env-gated
+   by `SENTRY_AUTH_TOKEN`. Builds without the token skip the plugin entirely.
+   Run `npx @sentry/wizard@latest -i sourcemaps` to set up CI upload.
 
 ## 4. Verify the hardening locally
 

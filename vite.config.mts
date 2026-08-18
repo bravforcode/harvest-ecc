@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 import { cloudflare } from "@cloudflare/vite-plugin";
+import { sentryVitePlugin } from '@sentry/vite-plugin';
 
 export default defineConfig({
   resolve: {
@@ -12,7 +13,10 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url))
     }
   },
-  plugins: [react(), tailwindcss(), VitePWA({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
     registerType: 'autoUpdate',
     strategies: 'injectManifest',
     srcDir: 'src',
@@ -40,9 +44,21 @@ export default defineConfig({
          NetworkOnly /api route there. */
       maximumFileSizeToCacheInBytes: 4 * 1024 * 1024
     }
-  }), cloudflare()],
+  }),
+  /* Sentry source maps — env-gated so local/CI builds without the token just skip it. */
+  sentryVitePlugin({
+    org: process.env.SENTRY_ORG || undefined,
+    project: process.env.SENTRY_PROJECT || undefined,
+    authToken: process.env.SENTRY_AUTH_TOKEN || undefined,
+    sourcemaps: {
+      assets: 'dist/**',
+      ignore: ['node_modules'],
+    },
+  }),
+  cloudflare()],
   build: {
     target: 'es2020',
-    outDir: 'dist'
+    outDir: 'dist',
+    sourcemap: true,
   }
 });

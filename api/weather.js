@@ -30,6 +30,8 @@
 */
 'use strict';
 
+const { captureError } = require('./_sentry.js');
+
 const TMD_URL = 'https://data.tmd.go.th/api/WeatherForecast7Days/v2/';
 const TMD_TTL = 30 * 60 * 1000;
 const FETCH_TIMEOUT = 20 * 1000;
@@ -152,6 +154,7 @@ module.exports = async function handler(req, res){
       date: row.date, updated: snap.updated, source: 'กรมอุตุนิยมวิทยา (TMD)'
     });
   }catch(e){
+    captureError(e, { route: 'weather', prov });
     return res.status(502).json({ ok: false, error: e && e.message || String(e) });
   }
 };

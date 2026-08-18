@@ -224,5 +224,6 @@ ok('sentry.ts is env-gated (no DSN → no-op)', /VITE_SENTRY_DSN/.test(sentrySrc
 const apiSentry = require('fs').readFileSync('api/_sentry.js', 'utf8');
 ok('api/_sentry.js is env-gated', /SENTRY_DSN/.test(apiSentry));
 ok('.env.example documents SENTRY_DSN', /SENTRY_DSN/.test(require('fs').readFileSync('.env.example', 'utf8')));
+ok('weather.js captures errors to Sentry', /captureError/.test(require('fs').readFileSync('api/weather.js', 'utf8')));
 
 console.log('\nui-contract.test.js: ' + n + ' checks OK');
