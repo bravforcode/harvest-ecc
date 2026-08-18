@@ -37,6 +37,13 @@ const NABC_TTL = 10 * 60 * 1000;   // weekly farmgate — 10 min is plenty
 const NABC_DEADLINE_MS = 7000;     // hard cap so a slow NABC can't blow the refresh
 const FETCH_TIMEOUT = 6000;        // gov API from a datacenter can take 3–6s
 
+/* Cloudflare Worker mirror of the NABC weekly API (workers/ckan-mirror).
+   NABC's WAF 403s Vercel datacenter IPs (verified 2026-08-18) but serves
+   Cloudflare egress — so when NABC_MIRROR_URL is set, we try the mirror
+   first and fall back to direct only if the mirror is unreachable. The
+   mirror returns the upstream JSON verbatim, so parsing below is shared. */
+const NABC_MIRROR_URL = (process.env.NABC_MIRROR_URL || '').replace(/\/+$/, '');
+
 /* Like data.go.th, NABC sits behind a WAF that can 403 bot-like UAs. Try
    browser-like UAs so a UA-block degrades to a slow-but-working fetch. */
 const NABC_UAS = [
@@ -101,24 +108,47 @@ async function fetchNabcCrop(crop, deadline){
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), FETCH_TIMEOUT);
   try{
-    let lastErr = null;
-    let res = null;
-    for(const ua of NABC_UAS){
+    let j = null;
+    /* 1) mirror first (Cloudflare egress is not WAF-blocked like Vercel) */
+    if(NABC_MIRROR_URL){
       try{
-        res = await fetch(url, {
+        const r = await fetch(NABC_MIRROR_URL + '/nabc?commod=' + encodeURIComponent(crop.q), {
           signal: ctl.signal,
-          headers: { 'Accept': 'application/json', 'User-Agent': ua }
+          headers: { 'Accept': 'application/json', 'User-Agent': NABC_UAS[0] }
         });
-        if(res.ok) break;
-        lastErr = new Error('HTTP ' + res.status);
-        res = null;
+        if(!r.ok) throw new Error('mirror HTTP ' + r.status);
+        const m = await r.json();
+        if(m && typeof m === 'object' && (m.ok === false || (m.error && !Array.isArray(m.data)))){
+          throw new Error('mirror: ' + String(m.error).slice(0, 160));
+        }
+        j = m;
       }catch(e){
         if(e.name === 'AbortError') throw e;
-        lastErr = e;
+        /* mirror down/misbehaving — fall through to direct */
       }
     }
-    if(!res) throw lastErr || new Error('unreachable');
-    const j = await res.json();
+    /* 2) direct fallback with browser-like UA rotation (like data.go.th,
+       NABC's WAF can 403 bot-like UAs even on allowed networks) */
+    if(!j){
+      let lastErr = null;
+      let res = null;
+      for(const ua of NABC_UAS){
+        try{
+          res = await fetch(url, {
+            signal: ctl.signal,
+            headers: { 'Accept': 'application/json', 'User-Agent': ua }
+          });
+          if(res.ok) break;
+          lastErr = new Error('HTTP ' + res.status);
+          res = null;
+        }catch(e){
+          if(e.name === 'AbortError') throw e;
+          lastErr = e;
+        }
+      }
+      if(!res) throw lastErr || new Error('unreachable');
+      j = await res.json();
+    }
     if(!j || j.success !== true || !Array.isArray(j.data) || !j.data.length) return null;
     const row = pickNewest(j.data);
     const norm = normalizeNabcRow(row);

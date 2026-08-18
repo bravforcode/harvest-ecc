@@ -1,16 +1,26 @@
 /*
-  Harvest Trend · รู้ทันราคา — CKAN mirror (Cloudflare Worker).
+  Harvest Trend · รู้ทันราคา — CKAN mirror + NABC proxy (Cloudflare Worker).
 
   Endpoints:
     GET  /            health (updated_at, per-resource counts, errors)
     GET  /snapshot    full mirror snapshot as JSON (what api/prices.js reads)
+    GET  /nabc?commod=ทุเรียน   NABC weekly farmgate proxy (KV-cached 10 min)
     POST /refresh     trigger an immediate refresh (optional X-Refresh-Token)
   Cron:   wrangler.toml [triggers] — refreshes the KV snapshot on schedule.
 
   KV binding: CKAN_KV (see wrangler.toml). The snapshot is written atomically
   (one put) so a partial upstream failure never corrupts the previous one.
+
+  NABC proxy: agriapi.nabc.go.th's WAF 403s Vercel datacenter IPs (verified
+  2026-08-18) but serves Cloudflare Workers egress — so Vercel reads NABC
+  through this route. Cache per commod in KV (10 min TTL) to keep the
+  government API load at the same cadence as the direct-fetch design.
 */
+
 import { buildSnapshot, RESOURCE_IDS } from './core.mjs';
+
+const NABC_BASE = 'https://agriapi.nabc.go.th/api/weekly-prices/commod';
+const NABC_KV_TTL = 600; // seconds — matches api/nabc.js's 10-min cache
 
 function json(body, status = 200, extraHeaders = {}){
   return new Response(JSON.stringify(body), {
@@ -32,6 +42,29 @@ async function writeMeta(kv, snapshot){
     counts: snapshot.counts,
     errors: snapshot.errors
   }));
+}
+
+/* NABC weekly farmgate for one Thai commod name — KV-cached 10 min when a KV
+   binding exists (the real deploy has one; a KV-less deploy still proxies).
+   Returns the upstream JSON verbatim so api/nabc.js parsing is unchanged. */
+async function nabcCommod(kv, commod){
+  const key = 'nabc:' + commod;
+  if(kv){
+    const cached = await kv.get(key);
+    if(cached) return JSON.parse(cached);
+  }
+  const url = NABC_BASE + '?commod=' + encodeURIComponent(commod);
+  const res = await fetch(url, {
+    headers: {
+      'Accept': 'application/json',
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36'
+    }
+  });
+  const body = await res.text();
+  if(!res.ok) return { status: res.status, error: body.slice(0, 200) };
+  const j = JSON.parse(body);
+  if(kv) await kv.put(key, JSON.stringify(j), { expirationTtl: NABC_KV_TTL });
+  return j;
 }
 
 export default {
@@ -65,6 +98,21 @@ export default {
       const raw = await env.CKAN_KV.get('snapshot');
       if(!raw) return json({ ok: false, error: 'snapshot not ready yet — wait for the first cron tick or POST /refresh' }, 503);
       return json(JSON.parse(raw), 200, { 'Cache-Control': 'public, max-age=600' });
+    }
+
+    if(path === '/nabc'){
+      if(request.method !== 'GET') return json({ ok: false, error: 'GET required' }, 405);
+      const commod = (url.searchParams.get('commod') || '').trim();
+      if(!commod) return json({ ok: false, error: 'missing ?commod=<Thai name>' }, 400);
+      try{
+        const j = await nabcCommod(env.CKAN_KV, commod);
+        if(j && typeof j === 'object' && 'status' in j && j.status !== 200 && j.error){
+          return json({ ok: false, error: 'NABC upstream: ' + j.error }, j.status || 502);
+        }
+        return json(j, 200, { 'Cache-Control': 'public, max-age=600', 'Access-Control-Allow-Origin': '*' });
+      }catch(e){
+        return json({ ok: false, error: 'nabc proxy: ' + ((e && e.message) || String(e)) }, 502);
+      }
     }
 
     if(path === '/refresh'){
