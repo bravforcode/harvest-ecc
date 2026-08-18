@@ -23,7 +23,7 @@ Harvest Trend (รู้ทันราคา) is a real-use tool — not a pitc
 - Mobile-first, single column; works inside in-app browsers (LINE/Facebook/Instagram) except geolocation, which those block — the app tells the user instead of silently failing.
 - 3-step flow: province picker (search / 6 regions / GPS) → crop chips (10 crops, main-production areas first) → verdict card with reasons + confidence from 4 signals.
 - Secondary pages: 26-week price chart + 4-week forecast, watchlist, farmer price report, LINE OA bot page, about.
-- Data: deterministic mock engine for most province/crop combinations, clearly labeled as simulated; live prices from government sources (BOT tables via `/api`, updated automatically; data.go.th CKAN sources are blocked from Vercel's datacenter IPs and retried with UA rotation — documented in `api/prices.js`); watchlist + reports saved in localStorage AND synced to Supabase when configured (reports are public, stored in Singapore, no GPS collected).
+- Data: deterministic mock engine for province/crop combinations without live coverage, clearly labeled as simulated; live prices from government sources — BOT tables via `/api/prices` (updated automatically), NABC weekly farmgate via `/api/nabc` (16 crops, national aggregate), real-time TMD weather via `/api/weather` (81 provinces, 30-min cache, feeds the 15% weather signal with a live chip); data.go.th CKAN sources are blocked from Vercel's datacenter IPs and retried with UA rotation — documented in `api/prices.js`; watchlist + reports saved in localStorage AND synced to Supabase when configured (reports are public, stored in Singapore, no GPS collected).
 - LINE OA webhook (`api/line-webhook.js`) answers messages like "ราคา ระยอง ทุเรียน" with flex replies; join events get a group greeting.
 - PWA: service worker is network-first (cache is only an offline fallback), manifest with PNG + SVG icons, Thai/EN language toggle, adjustable font size (A− / A+).
 
@@ -46,7 +46,7 @@ Harvest Trend (รู้ทันราคา) is a real-use tool — not a pitc
 
 - DIRECTION CONTRACT v2 comment block at the top of every page (thesis / own-world / story / form).
 - `about.html`: origin story (durian glut 2026 — output 1,066,980 t, +22.4%, grade C ~170 → ~95 THB/kg) + source list (doae.go.th, thairath.co.th, thaipbs.or.th, prachachat).
-- Live-price integration: `api/prices.js` (BOT tables, data.go.th), `api/line-webhook.js`; `tests/` — 51 checks passing.
+- Live-price integration: `api/prices.js` (BOT tables, data.go.th), `api/nabc.js` (NABC weekly farmgate), `api/weather.js` (TMD real-time weather), `api/line-webhook.js` (timing-safe signature); hardening: RLS FORCE + authenticated-only policies, Vercel WAF rate limiting (Dashboard), Sentry error monitoring (env-gated); `tests/` — 609 checks passing (9 suites).
 - Absences that future work must not fabricate: no real price history beyond the cited sources; no production domain (deployed at harvest-ecc.vercel.app as a Vercel preview/stable URL). LINE OA @441sptre IS real and configured (webhook returns `status: ok`); watchlist sync is keyed on LINE Login `sub` (server does not re-verify the id_token on every write — documented in `api/watch-sync.js`).
 
 ## Product Principles

@@ -11,7 +11,8 @@
     "build": "vite build",
     "preview": "bun run build && wrangler dev",
     "test": "node tests/prices.test.js && node tests/nabc.test.js && node tests/weather.test.js && node tests/line-bot.test.js && node tests/ui-contract.test.js && node tests/rls.test.js && node tests/ckan-mirror.test.mjs && node tests/watch-sync.test.js && node tests/push.test.js",
-    "deploy": "bun run build && wrangler deploy"
+    "deploy": "bun run build && wrangler deploy",
+    "test:ci": "npm test"
   },
   "dependencies": {
     "@sentry/browser": "^10.70.0",
@@ -19,7 +20,7 @@
     "@sentry/react": "^10.70.0",
     "@sentry/vite-plugin": "^5.4.0",
     "@supabase/supabase-js": "^2.112.3",
-    "@vercel/blob": "^0.27.3",
+    "@vercel/blob": "^2.8.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "leaflet": "^1.9.4",

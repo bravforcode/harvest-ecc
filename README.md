@@ -13,7 +13,7 @@
 [![Tailwind CSS 4](https://img.shields.io/badge/Tailwind-4-38BDF8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![LINE OA](https://img.shields.io/badge/LINE%20OA-integrated-06C755?logo=line&logoColor=white)](https://line.me)
 [![Supabase](https://img.shields.io/badge/Supabase-sync-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com)
-[![Tests](https://img.shields.io/badge/tests-609%20checks-4CAF50)](https://github.com/bravforcode/harvest-ecc/actions)
+[![Tests](https://img.shields.io/badge/tests-630%20checks-4CAF50)](https://github.com/bravforcode/harvest-ecc/actions)
 
 <img src="public/og-image.png" alt="Harvest Trend — รู้ทันราคา" width="640">
 
@@ -108,7 +108,7 @@ harvest-ecc/
 │   └── _sentry.js          # Sentry error monitoring (server)
 ├── supabase/               # schema + migrations
 ├── scripts/                # gen-vapid · set-rich-menu · fetch-costs
-├── tests/                  # 609 checks (9 ชุดเทส — ดูตาราง Testing)
+├── tests/                  # 630 checks (9 ชุดเทส — ดูตาราง Testing)
 ├── docs/                   # SUPABASE-SETUP · LINE-LOGIN-SETUP · PUSH-SETUP
 └── public/                 # icons · og-image · sitemap · robots
 ```
@@ -129,7 +129,7 @@ npm run dev
 # build สำหรับ production
 npm run build
 
-# รันเทส (609 checks)
+# รันเทส (630 checks)
 npm test
 ```
 
@@ -153,7 +153,7 @@ npm test
 | `TMD_KEY` | `api/weather.js` — สภาพอากาศจริงจากกรมอุตุนิยมวิทยา | ไม่ (ค่า demo ใช้ได้) |
 | `SENTRY_DSN` / `VITE_SENTRY_DSN` | Sentry error monitoring (server + client) | ไม่ |
 
-> 🔒 **หลักความปลอดภัย:** `SERVICE_ROLE_KEY` และ `VAPID_PRIVATE_KEY` ต้องอยู่ฝั่ง server เท่านั้น — RLS ของ Supabase คือแนวป้องกันหลัก (policy `authenticated` เท่านั้น, บังคับ FORCE RLS) · LINE webhook signature ตรวจแบบ **timing-safe** (`crypto.timingSafeEqual`) · Vercel WAF rate-limit บน `/api/*` · error ทั้งหมดส่งเข้า **Sentry** เมื่อตั้ง DSN
+> 🔒 **หลักความปลอดภัย:** `SERVICE_ROLE_KEY` และ `VAPID_PRIVATE_KEY` ต้องอยู่ฝั่ง server เท่านั้น — RLS ของ Supabase คือแนวป้องกันหลัก (policy `authenticated` เท่านั้น, บังคับ FORCE RLS) · LINE webhook signature ตรวจแบบ **timing-safe** (`crypto.timingSafeEqual`) · Vercel WAF rate-limit (ตั้งใน Dashboard) · error ทั้งหมดส่งเข้า **Sentry** เมื่อตั้ง DSN
 
 ---
 
@@ -223,13 +223,15 @@ vercel deploy --prod
 npm test
 ```
 
+> 🤖 **CI (GitHub Actions):** ทุก push/PR รัน `npm ci` → `npm test` → `tsc --noEmit` → `npm run build` อัตโนมัติ (`.github/workflows/ci.yml`)
+
 | ชุดเทส | จำนวน | ครอบคลุม |
 |---|---|---|
 | `tests/prices.test.js` | 35 checks | API ราคา · schema · ความปลอดภัย |
 | `tests/nabc.test.js` | 16 checks | NABC farmgate · cache · fallback |
 | `tests/weather.test.js` | 14 checks | TMD proxy · unit normalization · cache |
 | `tests/line-bot.test.js` | 36 tests | LINE webhook · flex reply · signature timing-safe |
-| `tests/ui-contract.test.js` | 403 checks | 77 จังหวัด · 25 พืช · engine · UI contract · WAF · Sentry wiring |
+| `tests/ui-contract.test.js` | 424 checks | 77 จังหวัด · 25 พืช · engine · UI contract · Sentry wiring |
 | `tests/rls.test.js` | 12 checks | RLS hardening contract (migrations) |
 | `tests/ckan-mirror.test.mjs` | 13 checks | CKAN mirror · probe script |
 | `tests/watch-sync.test.js` | 14 checks | watchlist sync contract |
