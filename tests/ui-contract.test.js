@@ -215,8 +215,8 @@ ok('firewall rate-limit window is 10s', rules.some(r =>
 
 console.log('sentry wiring:');
 const pkg = JSON.parse(require('fs').readFileSync('package.json', 'utf8'));
-ok('@sentry/browser in deps', !!(pkg.dependencies && pkg.dependencies['@sentry/browser']));
-ok('@sentry/node in deps', !!(pkg.dependencies && pkg.dependencies['@sentry/node']));
+ok('@sentry/react in deps (browser SDK for React)', !!(pkg.dependencies && pkg.dependencies['@sentry/react']));
+ok('@sentry/node in deps (server-side SDK)', !!(pkg.dependencies && pkg.dependencies['@sentry/node']));
 const mainSrc = require('fs').readFileSync('src/main.tsx', 'utf8');
 ok('main.tsx calls initSentry', /initSentry/.test(mainSrc));
 const sentrySrc = require('fs').readFileSync('src/lib/sentry.ts', 'utf8');

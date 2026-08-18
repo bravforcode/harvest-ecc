@@ -512,7 +512,7 @@ async function storeFollower(userId){
   if (token){
     try {
       await put(FOLLOWERS_BLOB_PATH, JSON.stringify(followers), {
-        access: 'public', contentType: 'application/json',
+        access: 'private', contentType: 'application/json',
         addRandomSuffix: false, allowOverwrite: true, token
       });
     } catch (e) { /* keep webhook alive; follower stays in memory this instance */ }
