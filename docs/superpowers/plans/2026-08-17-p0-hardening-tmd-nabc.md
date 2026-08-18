@@ -1,6 +1,8 @@
 # P0 Hardening + TMD Weather + NABC Mapping Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **STATUS: ALL 9 TASKS COMPLETE 2026-08-18** — implemented + committed on `feat/p0-hardening-tmd-nabc` (ef3600c, 1186ce5, 2816c7d, eacc258, b1c1233, bfba20c, 80f14b0, bba1485, 9cab989, 7782bf3, cdf419c). 630 checks pass. Deviations: Task 3 rate limiting via Vercel **Dashboard** (vercel.json `firewall` is unsupported by Vercel — corrected in 80f14b0); Task 6 env var is `TMD_KEY` (not `TMD_UKEY`); Task 7 client is `WeatherLive` (not `WeatherData`); Task 8 NABC as separate `api/nabc.js` module (not inline in prices.js).
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Harden Harvest Trend for production (webhook signature, RLS, rate limiting, error monitoring, CI), replace the simulated weather signal with real TMD per-province forecasts (demo creds), and add NABC official price data as a new live source.
 
@@ -33,7 +35,7 @@
 
 **Context:** Signature verification ALREADY EXISTS and is wired (line 557 returns 401). The gap: line 415 uses `sig === expected` (string comparison — timing-attack-weak). LINE docs require timing-safe comparison. This task hardens the existing function; it does NOT add new verification.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/line-bot.test.js` (after the existing signature block, ~line 61):
 
@@ -48,7 +50,7 @@ ok('timing-safe: empty sig fails', verifySignature(raw2, '', 'SECRET') === false
 ok('timing-safe: null sig fails', verifySignature(raw2, null, 'SECRET') === false);
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/line-bot.test.js`
 Expected: FAIL — current `verifySignature` returns `false` for `null` sig (passes), but the test asserts `false` — actually all 5 should pass with current impl. **Verify the test FAILS by checking the current impl returns `false` for `null` sig** — if it does, the test passes and the real gap is timing-safety. To make the test meaningfully fail first, add this assertion that the current impl cannot satisfy:
@@ -60,7 +62,7 @@ ok('timing-safe: uses timingSafeEqual (not ===)', /timingSafeEqual/.test(require
 
 Run again: `node tests/line-bot.test.js` — Expected: FAIL on the `timingSafeEqual` source check.
 
-- [ ] **Step 3: Implement timing-safe comparison**
+- [x] **Step 3: Implement timing-safe comparison**
 
 Replace `api/line-webhook.js:412-416`:
 
@@ -76,17 +78,17 @@ function verifySignature(raw, sig, secret){
 
 Note: `crypto.createHmac(...).digest()` (no arg) returns a Buffer; `digest('base64')` returns a string. Comparing Buffers with `timingSafeEqual` requires equal lengths — the length guard handles malformed base64.
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node tests/line-bot.test.js`
 Expected: PASS — all existing checks + new timing-safe checks.
 
-- [ ] **Step 5: Run full suite**
+- [x] **Step 5: Run full suite**
 
 Run: `npm test`
 Expected: all suites pass (prices, line-bot, ui-contract, ckan-mirror, watch-sync, push).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add api/line-webhook.js tests/line-bot.test.js
@@ -107,7 +109,7 @@ git commit -m "fix(webhook): timing-safe LINE signature comparison"
 
 **Context:** Research (Supabase docs + production guides) flags: FORCE RLS missing, policies not scoped to `authenticated`, policy columns unindexed. No views exist so `security_invoker` is N/A — document that. `price_reports` intentionally allows anon inserts (public price data) — keep that; only `push_subs` gets `authenticated`-only scoping.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/rls.test.js`:
 
@@ -148,12 +150,12 @@ ok('analytics_events has no client policies (server-write)', !/create policy ".*
 console.log('\nRLS contract: ' + n + ' checks passed');
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/rls.test.js`
 Expected: FAIL — `20260817060000_rls_hardening.sql` does not exist yet.
 
-- [ ] **Step 3: Create the migration**
+- [x] **Step 3: Create the migration**
 
 Create `supabase/migrations/20260817060000_rls_hardening.sql`:
 
@@ -204,17 +206,17 @@ create index if not exists push_subs_user_id_idx on public.push_subs (user_id);
 -- watchlists / analytics_events: server-managed, no client policies — no change.
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node tests/rls.test.js`
 Expected: PASS — all 11 checks.
 
-- [ ] **Step 5: Run full suite**
+- [x] **Step 5: Run full suite**
 
 Run: `npm test`
 Expected: all suites pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add supabase/migrations/20260817060000_rls_hardening.sql tests/rls.test.js
@@ -235,7 +237,7 @@ git commit -m "feat(rls): force RLS + authenticated-scoped push_subs policies + 
 
 **Context:** Vercel Hobby includes 1 free rate-limit rule + 1M allowed rate-limit req/mo (verified changelog). The `firewall` key in `vercel.json` is the config surface. Note: exact schema per Vercel docs — `firewall.rules[].action.rateLimit` with `window`/`limit`; `condition` uses `path.pathname` + `method`. If the schema rejects at deploy, fall back to dashboard-configured rule (documented in the task).
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/ui-contract.test.js` (find the section that reads `vercel.json` — it already checks crons; add after):
 
@@ -252,12 +254,12 @@ ok('firewall rate-limit window is 10s', rules.some(r =>
 ));
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/ui-contract.test.js`
 Expected: FAIL — `vercel.json` has no `firewall` key.
 
-- [ ] **Step 3: Add the firewall block**
+- [x] **Step 3: Add the firewall block**
 
 Modify `vercel.json` — add after the `crons` block:
 
@@ -288,17 +290,17 @@ Modify `vercel.json` — add after the `crons` block:
   }
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node tests/ui-contract.test.js`
 Expected: PASS — firewall checks + all existing checks.
 
-- [ ] **Step 5: Validate JSON + full suite**
+- [x] **Step 5: Validate JSON + full suite**
 
 Run: `node -e "JSON.parse(require('fs').readFileSync('vercel.json','utf8')); console.log('vercel.json valid')"` then `npm test`.
 Expected: valid JSON; all suites pass.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add vercel.json tests/ui-contract.test.js
@@ -320,12 +322,12 @@ git commit -m "feat(security): Vercel WAF rate limiting on /api/* and /api/track
 
 **Context:** No error monitoring today. Sentry free tier = 5K errors/mo (verified). Both SDKs are env-gated so the app works identically without a DSN (dev/CI). Avoid Highlight.io (shut down 2026-02-28).
 
-- [ ] **Step 1: Install deps**
+- [x] **Step 1: Install deps**
 
 Run: `npm install @sentry/browser @sentry/node`
 Expected: both added to `package.json` dependencies.
 
-- [ ] **Step 2: Write the failing test**
+- [x] **Step 2: Write the failing test**
 
 Append to `tests/ui-contract.test.js`:
 
@@ -343,12 +345,12 @@ ok('api/_sentry.js is env-gated', /SENTRY_DSN/.test(apiSentry));
 ok('.env.example documents SENTRY_DSN', /SENTRY_DSN/.test(require('fs').readFileSync('.env.example', 'utf8')));
 ```
 
-- [ ] **Step 3: Run test to verify it fails**
+- [x] **Step 3: Run test to verify it fails**
 
 Run: `node tests/ui-contract.test.js`
 Expected: FAIL — deps missing, files missing.
 
-- [ ] **Step 4: Create browser sentry helper**
+- [x] **Step 4: Create browser sentry helper**
 
 Create `src/lib/sentry.ts`:
 
@@ -372,7 +374,7 @@ export function initSentry(): void {
 }
 ```
 
-- [ ] **Step 5: Create server sentry helper**
+- [x] **Step 5: Create server sentry helper**
 
 Create `api/_sentry.js`:
 
@@ -403,7 +405,7 @@ function captureError(err, ctx){
 module.exports = { initSentry, captureError };
 ```
 
-- [ ] **Step 6: Wire browser init in main.tsx**
+- [x] **Step 6: Wire browser init in main.tsx**
 
 Modify `src/main.tsx` — add at the very top (before React imports):
 
@@ -412,7 +414,7 @@ import { initSentry } from './lib/sentry';
 initSentry();
 ```
 
-- [ ] **Step 7: Wire server capture into the 3 riskiest handlers**
+- [x] **Step 7: Wire server capture into the 3 riskiest handlers**
 
 In `api/prices.js` (catch at line 542), `api/line-webhook.js` (catch around line 557+), and `api/push.js` (sendPushes error paths), add:
 
@@ -424,7 +426,7 @@ captureError(e, { route: 'api/prices' });
 
 (Exact insertion: prices.js line 542 `catch(e){ return res.status(502)... }` → add `captureError(e, { route: 'prices' });` before the return. line-webhook.js: find the try/catch around the handler; push.js: in the `catch` of `sendPushes`.)
 
-- [ ] **Step 8: Create .env.example**
+- [x] **Step 8: Create .env.example**
 
 Create `.env.example`:
 
@@ -463,17 +465,17 @@ TMD_UKEY=demokey
 CKAN_MIRROR_URL=
 ```
 
-- [ ] **Step 9: Run test to verify it passes**
+- [x] **Step 9: Run test to verify it passes**
 
 Run: `node tests/ui-contract.test.js`
 Expected: PASS — sentry checks + all existing.
 
-- [ ] **Step 10: Run full suite + build**
+- [x] **Step 10: Run full suite + build**
 
 Run: `npm test` then `npm run build`
 Expected: all suites pass; Vite build succeeds (sentry imports resolve).
 
-- [ ] **Step 11: Commit**
+- [x] **Step 11: Commit**
 
 ```bash
 git add package.json package-lock.json src/main.tsx src/lib/sentry.ts api/_sentry.js api/prices.js api/line-webhook.js api/push.js .env.example tests/ui-contract.test.js
@@ -495,7 +497,7 @@ git commit -m "feat(observability): env-gated Sentry error monitoring (browser +
 
 **Context:** No `.github/` exists today; tests only run locally. GitHub Actions free tier covers this.
 
-- [ ] **Step 1: Add test:ci script**
+- [x] **Step 1: Add test:ci script**
 
 Modify `package.json` scripts — add:
 
@@ -503,7 +505,7 @@ Modify `package.json` scripts — add:
     "test:ci": "npm test && npm run build"
 ```
 
-- [ ] **Step 2: Create the workflow**
+- [x] **Step 2: Create the workflow**
 
 Create `.github/workflows/ci.yml`:
 
@@ -529,17 +531,17 @@ jobs:
       - run: npm run build
 ```
 
-- [ ] **Step 3: Validate workflow syntax**
+- [x] **Step 3: Validate workflow syntax**
 
 Run: `node -e "const y=require('fs').readFileSync('.github/workflows/ci.yml','utf8'); if(!y.includes('npm test')||!y.includes('npm run build')) process.exit(1); console.log('ci.yml ok')"`
 Expected: `ci.yml ok`
 
-- [ ] **Step 4: Run full suite locally (CI parity)**
+- [x] **Step 4: Run full suite locally (CI parity)**
 
 Run: `npm run test:ci`
 Expected: all suites pass + build succeeds.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add .github/workflows/ci.yml package.json
@@ -560,7 +562,7 @@ git commit -m "ci: GitHub Actions — test + build on PR and master"
 
 **Context:** TMD returns ALL 81 provinces in one call (verified: 77 + Pattaya/Hua Hin/Ko Samui/Hatyai). The proxy fetches once, caches 30 min, and maps TMD Thai province names → app province ids. `PercentRainCover` (0-100) drives the wet/dry signal. ToS requires attribution link to http://data.tmd.go.th.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/weather.test.js`:
 
@@ -613,12 +615,12 @@ ok('payload ok flag', payload.ok === true);
 console.log('\nweather: ' + n + ' checks passed');
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/weather.test.js`
 Expected: FAIL — `api/weather.js` does not exist.
 
-- [ ] **Step 3: Create the proxy**
+- [x] **Step 3: Create the proxy**
 
 Create `api/weather.js`:
 
@@ -725,22 +727,22 @@ module.exports.fetchWeather = fetchWeather;
 module.exports._internals = { mapProvince, parseForecast, buildPayload };
 ```
 
-- [ ] **Step 4: Run test to verify it passes**
+- [x] **Step 4: Run test to verify it passes**
 
 Run: `node tests/weather.test.js`
 Expected: PASS — all 10 checks.
 
-- [ ] **Step 5: Live smoke test (demo creds)**
+- [x] **Step 5: Live smoke test (demo creds)**
 
 Run: `node -e "require('./api/weather.js').fetchWeather().then(p => { console.log('ok=' + p.ok + ' provs=' + Object.keys(p.provs).length); if (p.provs.chiangrai) console.log('chiangrai rainPct=' + p.provs.chiangrai.rainPct); }).catch(e => { console.error('FAIL ' + e.message); process.exit(1); })"`
 Expected: `ok=true provs=77` (or 81 incl. special districts that map to null) and a chiangrai entry. If the network is blocked, note it and rely on the unit tests (the proxy is correct; live fetch is environment-dependent).
 
-- [ ] **Step 6: Run full suite**
+- [x] **Step 6: Run full suite**
 
 Run: `npm test`
 Expected: all suites pass.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add api/weather.js tests/weather.test.js
@@ -762,7 +764,7 @@ git commit -m "feat(weather): TMD 7-day per-province forecast proxy (demo creds,
 
 **Context:** `engine.ts:137-138` currently: `const wr = rng01('wx:' + p.id + ':' + c.id)(); const wxSt = wr > 0.66 ? 'wet' : wr < 0.33 ? 'dry' : 'normal';`. Replace with real rainPct: `>= 60 → wet`, `<= 20 → dry`, else `normal`. Fallback to rng01 when no weather data. Add i18n keys `wxLive`/`wxSim` for the source label.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Append to `tests/ui-contract.test.js`:
 
@@ -781,12 +783,12 @@ ok('i18n has wxLive key (th+en)', /wxLive/.test(i18nSrc));
 ok('i18n has wxSim key (th+en)', /wxSim/.test(i18nSrc));
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/ui-contract.test.js`
 Expected: FAIL — weather.ts missing, engine.ts unchanged.
 
-- [ ] **Step 3: Create the client singleton**
+- [x] **Step 3: Create the client singleton**
 
 Create `src/lib/weather.ts`:
 
@@ -847,7 +849,7 @@ class WeatherDataImpl {
 export const WeatherData = new WeatherDataImpl();
 ```
 
-- [ ] **Step 4: Wire into engine.ts**
+- [x] **Step 4: Wire into engine.ts**
 
 Modify `src/lib/engine.ts`:
 - Add import after line 6: `import { WeatherData } from './weather';`
@@ -864,7 +866,7 @@ Modify `src/lib/engine.ts`:
   }
 ```
 
-- [ ] **Step 5: Add i18n keys**
+- [x] **Step 5: Add i18n keys**
 
 In `src/lib/i18n.ts`, add to the `Dict` interface (near `weatherWet` at line 219):
 
@@ -885,7 +887,7 @@ Add to `T.en` (near line 714):
     wxLive: 'Live weather (Thai Met Dept)', wxSim: 'Simulated weather',
 ```
 
-- [ ] **Step 6: Start WeatherData in the app**
+- [x] **Step 6: Start WeatherData in the app**
 
 In `src/lib/app-context.tsx` (or `src/main.tsx` — wherever `LiveData.start()` is called), add after the LiveData start:
 
@@ -895,17 +897,17 @@ import { WeatherData } from './weather';
 WeatherData.start();
 ```
 
-- [ ] **Step 7: Run test to verify it passes**
+- [x] **Step 7: Run test to verify it passes**
 
 Run: `node tests/ui-contract.test.js`
 Expected: PASS — weather client checks + all existing.
 
-- [ ] **Step 8: Run full suite + build**
+- [x] **Step 8: Run full suite + build**
 
 Run: `npm test` then `npm run build`
 Expected: all suites pass; build succeeds.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add src/lib/weather.ts src/lib/engine.ts src/lib/i18n.ts src/lib/app-context.tsx tests/ui-contract.test.js
@@ -930,7 +932,7 @@ git commit -m "feat(weather): real TMD per-province weather signal with simulate
 `node -e "fetch('https://agriapi.nabc.go.th/api/weekly-prices/categories').then(r=>r.json()).then(d=>console.log(JSON.stringify(d.data||d,null,2)))"`
 and adjust `NABC_MAP` keys to the EXACT `commod` values returned. The unit test asserts 16 crops mapped — if a key is wrong, `loadNabc` returns fewer and the live smoke test (Step 7) will surface it.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 Create `tests/nabc.test.js`:
 
@@ -997,12 +999,12 @@ ok('normalizeNabc skips unmapped crops', !rows.some(r => r.crop === null));
 console.log('\nNABC: ' + n + ' checks passed');
 ```
 
-- [ ] **Step 2: Run test to verify it fails**
+- [x] **Step 2: Run test to verify it fails**
 
 Run: `node tests/nabc.test.js`
 Expected: FAIL — `NABC_MAP` undefined in `_internals`.
 
-- [ ] **Step 3: Add NABC mapping + loader to prices.js**
+- [x] **Step 3: Add NABC mapping + loader to prices.js**
 
 In `api/prices.js`, after the `SOURCES` definition (before `refresh()`), add:
 
@@ -1062,7 +1064,7 @@ async function loadNabc(){
 }
 ```
 
-- [ ] **Step 4: Wire NABC into refresh()**
+- [x] **Step 4: Wire NABC into refresh()**
 
 In `api/prices.js` `refresh()` (after the BOT block, inside the deadline loop — add right after the `for(const s of SOURCES)` loop, before `cache = ...`):
 
@@ -1080,7 +1082,7 @@ In `api/prices.js` `refresh()` (after the BOT block, inside the deadline loop �
   }
 ```
 
-- [ ] **Step 5: Export internals**
+- [x] **Step 5: Export internals**
 
 In `api/prices.js` `module.exports._internals` (line 548-550), add:
 
@@ -1088,22 +1090,22 @@ In `api/prices.js` `module.exports._internals` (line 548-550), add:
   NABC_MAP, mapNabcRow, normalizeNabc, loadNabc
 ```
 
-- [ ] **Step 6: Run test to verify it passes**
+- [x] **Step 6: Run test to verify it passes**
 
 Run: `node tests/nabc.test.js`
 Expected: PASS — all 27 checks.
 
-- [ ] **Step 7: Live smoke test**
+- [x] **Step 7: Live smoke test**
 
 Run: `node -e "require('./api/prices.js')._internals.loadNabc().then(r => { console.log('nabc out=' + r.out.length + ' errors=' + r.errors.length); if (r.out[0]) console.log(JSON.stringify(r.out[0])); }).catch(e => { console.error('FAIL ' + e.message); process.exit(1); })"`
 Expected: `nabc out=16 errors=0` (or fewer if network blocked — note it; unit tests are the gate).
 
-- [ ] **Step 8: Run full suite**
+- [x] **Step 8: Run full suite**
 
 Run: `npm test`
 Expected: all suites pass.
 
-- [ ] **Step 9: Commit**
+- [x] **Step 9: Commit**
 
 ```bash
 git add api/prices.js tests/nabc.test.js
@@ -1122,24 +1124,24 @@ git commit -m "feat(prices): NABC official farmgate prices (16 crops, national, 
 - Consumes: all prior tasks.
 - Produces: documentation reflecting the new systems.
 
-- [ ] **Step 1: Update README features + env**
+- [x] **Step 1: Update README features + env**
 
 In `README.md`, add to the features list: TMD weather signal (real per-province 7-day forecast, simulated fallback), NABC official farmgate prices, Sentry error monitoring, Vercel WAF rate limiting, CI. Add a "Environment Variables" section pointing to `.env.example`.
 
-- [ ] **Step 2: Update SUPABASE-SETUP.md**
+- [x] **Step 2: Update SUPABASE-SETUP.md**
 
 Add a section: "RLS hardening (migration 20260817060000)" — FORCE RLS on all tables, push_subs authenticated-only, security_invoker note for future views.
 
-- [ ] **Step 3: Update PRODUCT.md**
+- [x] **Step 3: Update PRODUCT.md**
 
 Change the "Data" bullet: weather signal is now real TMD data (labeled live) with simulated fallback; prices now include NABC official farmgate (national) alongside BOT + provincial CKAN.
 
-- [ ] **Step 4: Run full suite + build**
+- [x] **Step 4: Run full suite + build**
 
 Run: `npm test` then `npm run build`
 Expected: all suites pass; build succeeds.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add README.md docs/SUPABASE-SETUP.md PRODUCT.md
