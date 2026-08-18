@@ -25,7 +25,9 @@ const GOV_LINKS = [
   { key: 'gov1' as const, url: 'https://efarmer.doae.go.th' },
   { key: 'gov2' as const, url: 'https://farmbook.doae.go.th' },
   { key: 'gov3' as const, url: 'https://www.oae.go.th' },
-  { key: 'gov4' as const, url: 'tel:025614290' }
+  { key: 'gov4' as const, url: 'tel:025614290' },
+  { key: 'gov5' as const, url: 'https://www.baac.or.th' },
+  { key: 'gov6' as const, url: 'https://gcc.go.th' }
 ];
 
 export function AboutPage() {

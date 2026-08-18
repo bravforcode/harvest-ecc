@@ -156,6 +156,8 @@ export interface Dict {
   gov2: string;
   gov3: string;
   gov4: string;
+  gov5: string;
+  gov6: string;
   /* LINE login */
   llTitle: string;
   llSub: string;
@@ -516,6 +518,8 @@ export const T: Record<Lang, Dict> = {
     gov2: 'Farmbook — บันทึกแปลงเกษตรและขอรับสิทธิ',
     gov3: 'สำนักงานเศรษฐกิจการเกษตร (OAE) — สถิติราคาและผลผลิต',
     gov4: 'สายด่วนกรมส่งเสริมการเกษตร 0 2561 4290',
+    gov5: 'ธ.ก.ส. — สินเชื่อเกษตรกรและประกันภัยพืชผล',
+    gov6: 'ศูนย์บริการข้อมูลภาครัฐ (GCC) — ตรวจสอบสิทธิและบริการ',
     llTitle: 'เชื่อมบัญชี LINE', llSub: 'เชื่อมบัญชี LINE เพื่อซิงค์ watchlist + การตั้งค่าข้ามอุปกรณ์',
     llConnect: 'เชื่อมบัญชี LINE', llDisconnect: 'ยกเลิกการเชื่อม', llWelcome: 'สวัสดี {name}',
     llFail: 'เชื่อมไม่สำเร็จ', llExpired: 'ลิงก์หมดอายุแล้ว — ลองใหม่',
@@ -759,6 +763,8 @@ export const T: Record<Lang, Dict> = {
     gov2: 'Farmbook — plot records & benefit claims',
     gov3: 'Office of Agricultural Economics (OAE) — price & output statistics',
     gov4: 'DOAE hotline 0 2561 4290',
+    gov5: 'BAAC — farmer loans & crop insurance',
+    gov6: 'Gov. services portal (GCC) — check rights & services',
     llTitle: 'Connect LINE account', llSub: 'Link your LINE account to sync watchlist and settings across devices',
     llConnect: 'Connect LINE', llDisconnect: 'Disconnect', llWelcome: 'Hi {name}',
     llFail: 'Connection failed', llExpired: 'Link expired — try again',
