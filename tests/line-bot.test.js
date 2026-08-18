@@ -60,6 +60,16 @@ ok('valid signature passes', verifySignature(raw, good, 'SECRET') === true);
 ok('wrong signature fails', verifySignature(raw, 'AAAA', 'SECRET') === false);
 ok('empty secret fails', verifySignature(raw, good, '') === false);
 
+console.log('signature timing-safe:');
+const raw2 = '{"events":[]}';
+const good2 = crypto.createHmac('sha256', 'SECRET').update(raw2, 'utf8').digest('base64');
+ok('timing-safe: valid passes', verifySignature(raw2, good2, 'SECRET') === true);
+ok('timing-safe: wrong sig fails', verifySignature(raw2, 'AAAA', 'SECRET') === false);
+ok('timing-safe: empty secret fails', verifySignature(raw2, good2, '') === false);
+ok('timing-safe: empty sig fails', verifySignature(raw2, '', 'SECRET') === false);
+ok('timing-safe: null sig fails', verifySignature(raw2, null, 'SECRET') === false);
+ok('timing-safe: uses timingSafeEqual (not ===)', /timingSafeEqual/.test(require('fs').readFileSync('api/line-webhook.js', 'utf8')));
+
 console.log('demo mode:');
 const dm = processDemo('ราคา ระยอง ทุเรียน');
 ok('demo price → flex message', dm.length >= 1 && dm[0].type === 'flex');

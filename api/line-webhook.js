@@ -9,6 +9,7 @@
   so LINE's webhook validation passes; the site's line.html shows "รอการตั้งค่า".
 */
 const crypto = require('crypto');
+const { captureError } = require('./_sentry.js');
 /* real price aggregator (data.go.th + BOT) — see api/prices.js */
 const { fetchPrices } = require('./prices.js');
 /* durable followers list — see loadFollowers/saveFollowers below */
@@ -411,8 +412,10 @@ async function buildLiveMap(){
 /* ================= LINE API ================= */
 function verifySignature(raw, sig, secret){
   if (!sig || !secret) return false;
-  const expected = crypto.createHmac('sha256', secret).update(raw, 'utf8').digest('base64');
-  return sig === expected;
+  const expected = crypto.createHmac('sha256', secret).update(raw, 'utf8').digest();
+  const provided = Buffer.from(String(sig), 'base64');
+  if (provided.length !== expected.length) return false;
+  return crypto.timingSafeEqual(provided, expected);
 }
 async function sendReply(replyToken, messages){
   const token = process.env.LINE_CHANNEL_ACCESS_TOKEN;
@@ -579,7 +582,7 @@ module.exports = async function handler(req, res){
         await storeFollower(ev.source && ev.source.userId);
         if (ev.replyToken) await sendReply(ev.replyToken, [buildWelcomeReply('th')]);
       }
-    } catch (e) { /* keep webhook alive; LINE retries nothing on 200 */ }
+    } catch (e) { captureError(e, { route: 'line-webhook' }); /* keep webhook alive; LINE retries nothing on 200 */ }
   }
   return res.status(200).json({ ok: true });
 };
