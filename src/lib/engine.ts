@@ -4,6 +4,7 @@
 
 import { CROPS, GRADES, REGION_FACTOR, cropById, provById, type Crop, type Province } from './data';
 import { LiveData } from './live';
+import { WeatherLive } from './weather';
 import { T, type Lang } from './i18n';
 
 export const CUR_WEEK = 32; // mid-August anchor week for the demo clock
@@ -103,6 +104,9 @@ export interface Signals {
   harvSt: HarvSt;
   peakDist: number | null;
   wxSt: WxSt;
+  /* true when wxSt came from real TMD weather (labeled live) instead of the
+     simulated rain rng — the UI shows a "จริงจาก TMD" tag when set */
+  wxLive: boolean;
   series: Series;
 }
 
@@ -135,8 +139,15 @@ export function signalsFor(cropId: string, provId: string, grade?: string): Sign
     peakDist = d;
   }
   const wr = rng01('wx:' + (p ? p.id : '?') + ':' + (c ? c.id : '?'))();
-  const wxSt: WxSt = wr > 0.66 ? 'wet' : wr < 0.33 ? 'dry' : 'normal';
-  return { mom, momSt, supSt, harvSt, peakDist, wxSt, series: s };
+  const wxSim: WxSt = wr > 0.66 ? 'wet' : wr < 0.33 ? 'dry' : 'normal';
+  /* real TMD forecast overrides the simulated 4th signal when it has loaded
+     for this province (see src/lib/weather.ts). Offline/unloaded → simulated,
+     keeping verdicts deterministic everywhere. wxLive lets the UI label the
+     data source honestly. */
+  const wxInfo = p ? WeatherLive.get(p.id) : null;
+  const wxSt: WxSt = wxInfo ? wxInfo.wxSt : wxSim;
+  const wxLive = !!wxInfo;
+  return { mom, momSt, supSt, harvSt, peakDist, wxSt, wxLive, series: s };
 }
 
 export type Rec = 'sell' | 'wait' | 'recover';

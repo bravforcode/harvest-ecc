@@ -24,12 +24,24 @@
   In-memory cache TTL 60s (Vercel instance). GET /api/prices → JSON snapshot.
   Exports fetchPrices() for api/line-webhook.js and _internals for tests.
 
+  NABC (ศูนย์ข้อมูลเกษตรแห่งชาติ): weekly national farmgate prices merged into
+  the snapshot as `prov:'*'` entries (TH00 national aggregate — the client's
+  LiveData.get() falls back to them when no provincial/regional price exists).
+  Fetched in parallel with the CKAN loop under its own 4s deadline + 10-min
+  cache (see api/nabc.js), so a slow/blocked NABC degrades to the existing
+  BOT/CKAN/model sources without hurting the refresh budget.
+
   Mirror: when CKAN_MIRROR_URL is set (Cloudflare Worker, see
   workers/ckan-mirror/), datastore reads try the mirror first and only fall
   back to direct data.go.th if the mirror is unreachable. The mirror stores
   the same raw CKAN records, so parsing below is shared between paths.
 */
 'use strict';
+
+/* NABC weekly farmgate (national). Lazy-required so tests of prices.js that
+   never call refresh() don't even load it. */
+let _nabc = null;
+function nabc(){ if(!_nabc) _nabc = require('./nabc.js'); return _nabc; }
 
 const CACHE_TTL = 60 * 1000; // refresh upstream at most once a minute
 const FETCH_TIMEOUT = 15 * 1000;
@@ -460,6 +472,10 @@ async function refresh(){
   if(bot.out.length) prices.push.apply(prices, bot.out);
   errors.push.apply(errors, bot.errors);
 
+  /* NABC national farmgate — start it NOW (parallel) so its 4s cap overlaps
+     the CKAN loop instead of stacking on top of it. */
+  const nabcP = nabc().fetchNabc().catch(e => { errors.push('nabc — ' + (e && e.message || String(e))); return []; });
+
   if(Date.now() <= deadline){
     try{
       const rambutan = await loadRambutan();
@@ -482,6 +498,11 @@ async function refresh(){
       errors.push(s.crop + ':' + s.prov + ' — ' + (e && e.message || String(e)));
     }
   }
+
+  /* merge NABC national farmgate entries (prov:'*') — the client falls back
+     to them when no provincial/regional price exists for the crop */
+  const nabcPrices = await nabcP;
+  if(Array.isArray(nabcPrices) && nabcPrices.length) prices.push.apply(prices, nabcPrices);
 
   cache = { at: Date.now(), prices, errors };
   return cache;
