@@ -7,29 +7,25 @@ the same CKAN URL returns `success:true` from a residential IP but
 egress IPs. The Vercel-side mitigations (UA rotation, retries, BOT-first)
 keep the app alive but lose the provincial CKAN datasets.
 
-**Current status (2026-08-17): deployed but NOT wired into Vercel.**
-The premise that Cloudflare's own network would bypass the WAF proved false
-in production — a live `/refresh` on the deployed worker returned
-`HTTP 403` for all 26 resources, so the KV snapshot holds only empty arrays.
-Alternatives were investigated with evidence:
+**Current status (2026-08-18): deployed and LIVE for NABC.**
+- **NABC proxy (`GET /nabc?commod=…`): working in production.** `api/nabc.js`
+  tries this mirror first (Vercel→worker→NABC), falls back to direct NABC
+  only if the worker is unreachable. Verified end-to-end: `/api/prices` in
+  production returns all 16 NABC national farmgate entries. Set via
+  `NABC_MIRROR_URL` in Vercel env.
+- **CKAN mirror still blocked:** data.go.th WAF 403s this worker's egress
+  (26/26), so the KV snapshot holds only empty arrays — `CKAN_MIRROR_URL`
+  must **not** be set in Vercel (would report `mirror:"up"` with no data).
+  The CKAN path only becomes useful if an official `api.data.go.th` token
+  (or DGA whitelisting) unlocks the API from a datacenter
+  (`api.data.go.th` 403s from CF egress at the root path — untested with a
+  real token; registration available at `opend.data.go.th/register_api`).
 
-- `api.data.go.th` (official token route) — also `403` from Cloudflare egress
-  at the root path (untested with a real token).
-- `agriapi.nabc.go.th` (OAE NABC API) — root page `200`, and the weekly
-  farmgate path **`/api/weekly-prices/commod?commod=<ไทย>` WORKS** (verified
-  again 2026-08-18: returns real records for 16 crops — see `api/nabc.js`).
-  The daily paths (`/api/daily-prices*`) still `404` "Cannot GET". NABC is
-  therefore a live source in `api/prices.js` (national `prov:'*'` fallback),
-  but it is fetched from Vercel directly, not via this mirror.
-- `opend.data.go.th` — reachable (302), token registration available at
-  `/register_api/`.
-
-**Conclusion:** the mirror only becomes useful if an official
-`api.data.go.th` token (or DGA whitelisting) unlocks the API from a
-datacenter. Until then `CKAN_MIRROR_URL` must **not** be set in Vercel —
-an all-empty snapshot would make `api/prices.js` report `mirror:"up"` with no
-data (violates the project's data-honesty principle). The app runs on
-BOT (ธปท.) + direct-fetch fallback as before.
+**Conclusion:** NABC farmgate prices are LIVE end-to-end through this
+worker. The CKAN provincial/OAE datasets remain unreachable from any
+datacenter (Vercel + Cloudflare both 403) until an official
+`api.data.go.th` token or DGA whitelist exists — the app covers that gap
+with BOT (ธปท.) + NABC national + honestly-labelled seasonal estimates.
 
 ## Deploy (for future reference)
 
