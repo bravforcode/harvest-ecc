@@ -12,20 +12,16 @@ function getSentry() {
   if (_sentry) return _sentry;
   const dsn = process.env.SENTRY_DSN;
   if (!dsn) return null;
-  try {
-    const Sentry = require('@sentry/node');
-    Sentry.init({
-      dsn,
-      environment: process.env.VERCEL_ENV || 'production',
-      release: process.env.VERCEL_GIT_COMMIT_SHA || undefined,
-      /* 10% sample rate — free tier 5K errors/mo is plenty */
-      tracesSampleRate: 0.1,
-    });
-    _sentry = Sentry;
-    return _sentry;
-  } catch {
-    return null;
-  }
+  const Sentry = require('@sentry/node');
+  Sentry.init({
+    dsn,
+    environment: process.env.VERCEL_ENV || 'production',
+    release: process.env.VERCEL_GIT_COMMIT_SHA || undefined,
+    /* 10% sample rate — free tier 5K errors/mo is plenty */
+    tracesSampleRate: 0.1,
+  });
+  _sentry = Sentry;
+  return _sentry;
 }
 
 /** Capture an exception to Sentry. No-op when SENTRY_DSN is unset.
