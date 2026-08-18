@@ -202,4 +202,27 @@ ok('recommend thresholds intact', eng.includes('score <= -1.5') && eng.includes(
 console.log('version stamp:');
 ok('Footer carries the v2 build stamp', readSrc('components/layout/Footer.tsx').includes('build v2'));
 
+console.log('vercel firewall rate limiting:');
+const vercel = JSON.parse(require('fs').readFileSync('vercel.json', 'utf8'));
+const rules = (vercel.firewall && vercel.firewall.rules) || [];
+ok('firewall has a rate-limit rule for /api/*', rules.some(r =>
+  JSON.stringify(r.action || {}).includes('rateLimit') &&
+  JSON.stringify(r.condition || {}).includes('/api/')
+));
+ok('firewall rate-limit window is 10s', rules.some(r =>
+  (r.action && r.action.rateLimit && r.action.rateLimit.window === '10s')
+));
+
+console.log('sentry wiring:');
+const pkg = JSON.parse(require('fs').readFileSync('package.json', 'utf8'));
+ok('@sentry/browser in deps', !!(pkg.dependencies && pkg.dependencies['@sentry/browser']));
+ok('@sentry/node in deps', !!(pkg.dependencies && pkg.dependencies['@sentry/node']));
+const mainSrc = require('fs').readFileSync('src/main.tsx', 'utf8');
+ok('main.tsx calls initSentry', /initSentry/.test(mainSrc));
+const sentrySrc = require('fs').readFileSync('src/lib/sentry.ts', 'utf8');
+ok('sentry.ts is env-gated (no DSN → no-op)', /VITE_SENTRY_DSN/.test(sentrySrc));
+const apiSentry = require('fs').readFileSync('api/_sentry.js', 'utf8');
+ok('api/_sentry.js is env-gated', /SENTRY_DSN/.test(apiSentry));
+ok('.env.example documents SENTRY_DSN', /SENTRY_DSN/.test(require('fs').readFileSync('.env.example', 'utf8')));
+
 console.log('\nui-contract.test.js: ' + n + ' checks OK');

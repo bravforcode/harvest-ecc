@@ -18,5 +18,29 @@
       "path": "/api/push-check",
       "schedule": "0 0 * * *"
     }
-  ]
+  ],
+  "firewall": {
+    "rules": [
+      {
+        "id": "rate-limit-api",
+        "action": {
+          "rateLimit": { "window": "10s", "limit": 100 }
+        },
+        "condition": {
+          "path": { "pathname": { "startsWith": "/api/" } },
+          "method": ["GET", "POST", "PUT", "DELETE"]
+        }
+      },
+      {
+        "id": "rate-limit-track",
+        "action": {
+          "rateLimit": { "window": "60s", "limit": 30 }
+        },
+        "condition": {
+          "path": { "pathname": { "equals": "/api/track" } },
+          "method": ["POST"]
+        }
+      }
+    ]
+  }
 }
