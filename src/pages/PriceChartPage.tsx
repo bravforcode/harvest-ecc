@@ -44,7 +44,7 @@ export function PriceChartPage() {
   const avg = sg.series.a.reduce((s, v) => s + v, 0) / sg.series.a.length;
   const foreAvg = sg.series.f.reduce((s, v) => s + v, 0) / sg.series.f.length;
   const watched = inWatch(prov, crop);
-  const live = LiveData.ok;
+  const live = !!LiveData.get(crop, prov);
 
   const onShare = async () => {
     try { await navigator.clipboard.writeText(shareText({ lang, prov, crop, grade })); } catch { /* noop */ }
@@ -128,7 +128,7 @@ export function PriceChartPage() {
         ) : <div />}
       </section>
 
-      <LiveBadge />
+      <LiveBadge crop={crop} prov={prov} />
 
       {/* chart */}
       <Card>

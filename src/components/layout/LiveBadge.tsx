@@ -4,7 +4,15 @@ import { useApp } from '@/lib/app-context';
 import { T } from '@/lib/i18n';
 import { LiveData } from '@/lib/live';
 
-export function LiveBadge() {
+interface LiveBadgeProps {
+  /** crop + province being viewed — badge reflects THIS combo's live status,
+      not just whether the last global fetch succeeded (that lied for
+      combos with no live-data coverage, e.g. mangosteen/tilapia/onion). */
+  crop: string;
+  prov: string;
+}
+
+export function LiveBadge({ crop, prov }: LiveBadgeProps) {
   const { lang } = useApp();
   const t = T[lang];
   const [, force] = useState(0);
@@ -17,7 +25,8 @@ export function LiveBadge() {
     };
   }, []);
 
-  const live = LiveData.ok;
+  const entry = LiveData.get(crop, prov);
+  const live = LiveData.ok && !!entry && entry.price > 0;
   const fileMode = typeof location !== 'undefined' && location.protocol === 'file:';
   let title: string, meta: string;
   if (live) {

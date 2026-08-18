@@ -59,7 +59,7 @@ export function HomePage() {
         </motion.div>
       </motion.section>
 
-      <LiveBadge />
+      <LiveBadge crop={crop} prov={prov} />
 
       {/* recent history (v2) */}
       {recents.length > 0 && (

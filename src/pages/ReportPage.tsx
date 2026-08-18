@@ -1,5 +1,6 @@
 /* Harvest Trend · รู้ทันราคา — report the price you actually got (local, synced to Supabase when configured) */
 import { useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { CloudUpload, Trash2 } from 'lucide-react';
 import { cropById, provById } from '@/lib/data';
 import { CUR_WEEK, fmtVal, priceAt } from '@/lib/engine';
@@ -176,7 +177,10 @@ export function ReportPage() {
                 aria-describedby="rep-consent-note"
               />
               <span id="rep-consent-note" className="text-[0.7813rem] leading-relaxed text-moss">
-                {t.repConsentLabel}
+                {t.repConsentLabel}{' '}
+                <Link to="/privacy" className="font-semibold text-sky underline decoration-sky/40 underline-offset-2 hover:text-forest">
+                  {t.navPrivacy}
+                </Link>
               </span>
             </label>
           )}

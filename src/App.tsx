@@ -20,6 +20,7 @@ const WatchPage = lazy(() => import('@/pages/WatchPage').then((m) => ({ default:
 const ReportPage = lazy(() => import('@/pages/ReportPage').then((m) => ({ default: m.ReportPage })));
 const AboutPage = lazy(() => import('@/pages/AboutPage').then((m) => ({ default: m.AboutPage })));
 const LinePage = lazy(() => import('@/pages/LinePage').then((m) => ({ default: m.LinePage })));
+const PrivacyPage = lazy(() => import('@/pages/PrivacyPage').then((m) => ({ default: m.PrivacyPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="/report" element={<ReportPage />} />
             <Route path="/about" element={<AboutPage />} />
             <Route path="/line" element={<LinePage />} />
+            <Route path="/privacy" element={<PrivacyPage />} />
             <Route path="*" element={<HomePage />} />
           </Routes>
         </Suspense>

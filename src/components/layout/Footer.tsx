@@ -20,6 +20,7 @@ export function Footer() {
         <Link to="/map" className="text-moss no-underline hover:text-forest">{t.navMap}</Link>
         <Link to="/cost" className="text-moss no-underline hover:text-forest">{t.navCost}</Link>
         <Link to="/about" className="text-moss no-underline hover:text-forest">{t.nav4}</Link>
+        <Link to="/privacy" className="text-moss no-underline hover:text-forest">{t.navPrivacy}</Link>
       </div>
       <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2">
         {SDGS.map(s => (

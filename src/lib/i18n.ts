@@ -405,6 +405,26 @@ export interface Dict {
   voiceReading: string;
   backHome: string;
   openApp: string;
+  /* privacy policy page */
+  navPrivacy: string;
+  privacyTitle: string;
+  privacyUpdated: string;
+  privacyIntro: string;
+  privacyCollectTitle: string;
+  privacyCollectLine: string;
+  privacyCollectPush: string;
+  privacyCollectReport: string;
+  privacyCollectLocal: string;
+  privacyStorageTitle: string;
+  privacyStorageBody: string;
+  privacyRetentionTitle: string;
+  privacyRetentionBody: string;
+  privacyRightsTitle: string;
+  privacyRightsBody: string;
+  privacyThirdPartyTitle: string;
+  privacyThirdPartyBody: string;
+  privacyContactTitle: string;
+  privacyContactBody: string;
 }
 
 export const T: Record<Lang, Dict> = {
@@ -576,6 +596,25 @@ export const T: Record<Lang, Dict> = {
     footDisc: 'ต้นแบบ (prototype) · ราคาหลักจากข้อมูลราชการจริง (data.go.th / ธปท.) อัปเดตอัตโนมัติ · พื้นที่ที่ยังไม่มีข้อมูลราชการใช้ค่าประมาณจากแบบจำลอง ข้อมูลที่คุณรายงานถูกเก็บในเครื่องของคุณเท่านั้น คำแนะนำเป็นข้อมูลประกอบการตัดสินใจ ไม่ใช่คำแนะนำทางการเงิน และไม่ใช่หลักฐานผลกำไรจริง',
     footCredit: 'Harvest Trend (รู้ทันราคา) · EEC-SDG Hackathon & Pitching 2026 · Track 5 Smart Agriculture & Food Security',
     regionAll: 'ทั้งหมด',
+    navPrivacy: 'ความเป็นส่วนตัว',
+    privacyTitle: 'นโยบายความเป็นส่วนตัว',
+    privacyUpdated: 'ปรับปรุงล่าสุด: 18 สิงหาคม 2569',
+    privacyIntro: 'Harvest Trend เป็นต้นแบบ (prototype) สำหรับ EEC-SDG Hackathon & Pitching 2026 หน้านี้อธิบายข้อมูลที่แอปเก็บจริง เก็บไว้ที่ไหน และสิทธิ์ของคุณ — ไม่มีข้อความกฎหมายเกินจริง มีแต่สิ่งที่โค้ดทำจริง',
+    privacyCollectTitle: 'ข้อมูลที่เก็บ',
+    privacyCollectLine: '• รหัสผู้ใช้ LINE (sub) เมื่อคุณล็อกอินผ่าน LINE Login — ใช้ผูกรายการเฝ้าดูราคา (watchlist) ของคุณเท่านั้น ไม่เก็บชื่อ รูป หรือเบอร์โทร',
+    privacyCollectPush: '• ข้อมูลการสมัครรับการแจ้งเตือน (push subscription endpoint) เมื่อคุณเปิดใช้แจ้งเตือนราคา',
+    privacyCollectReport: '• รายงานราคาที่คุณส่งในหน้า "รายงานราคา" (จังหวัด/พืช/ราคา/หมายเหตุ) — รายการเหล่านี้ถูกเผยแพร่เป็นข้อมูลสาธารณะตามที่ระบุไว้ในช่องยินยอมของแบบฟอร์ม ไม่มีการเก็บพิกัด GPS',
+    privacyCollectLocal: '• การตั้งค่า (จังหวัด/พืช/ภาษา) และรายการเฝ้าดูเก็บไว้บนอุปกรณ์ของคุณ (localStorage) เป็นหลัก แม้ไม่ได้ล็อกอิน',
+    privacyStorageTitle: 'เก็บข้อมูลไว้ที่ไหน',
+    privacyStorageBody: 'เมื่อเปิดใช้งาน Supabase ข้อมูลที่ระบุด้านบนจะถูกเก็บบนเซิร์ฟเวอร์ของ Supabase ภูมิภาคสิงคโปร์ มีการเปิดใช้ Row Level Security (RLS) เพื่อจำกัดว่าใครเขียน/อ่านแถวไหนได้',
+    privacyRetentionTitle: 'ระยะเวลาเก็บข้อมูล',
+    privacyRetentionBody: 'นี่เป็นต้นแบบแฮกกาธอน ไม่มีนโยบายลบข้อมูลอัตโนมัติที่รับประกันไว้ในขณะนี้ ต้องการให้ลบข้อมูลของคุณ ติดต่อตามช่องทางด้านล่าง',
+    privacyRightsTitle: 'สิทธิ์ของคุณ',
+    privacyRightsBody: 'คุณสามารถล้างข้อมูลบนอุปกรณ์ได้ทุกเมื่อผ่านการตั้งค่าเบราว์เซอร์ ยกเลิกการสมัครรับแจ้งเตือนได้ในหน้าตั้งค่าแอป และสามารถขอให้ลบรายงาน/รหัส LINE ที่เชื่อมกับบัญชีของคุณออกจาก Supabase ได้',
+    privacyThirdPartyTitle: 'บริการภายนอกที่ใช้',
+    privacyThirdPartyBody: 'LINE (ล็อกอิน/OA bot), Supabase (ฐานข้อมูล), Vercel (โฮสติ้ง/ฟังก์ชัน), และผู้ให้บริการแจ้งเตือน Web Push ของเบราว์เซอร์คุณ — แต่ละบริการมีนโยบายความเป็นส่วนตัวของตัวเอง',
+    privacyContactTitle: 'ติดต่อ',
+    privacyContactBody: 'มีคำถามเกี่ยวกับข้อมูลของคุณ ติดต่อทีมงานผ่านช่องทางที่ระบุในหน้า "เกี่ยวกับ"',
     lineTitle: 'บอท LINE · gracia',
     lineSub: 'ตรวจราคาพืชผลและรับคำแนะนำจังหวะขายใน LINE — ไม่ต้องเปิดเว็บ ไม่ต้องติดตั้งแอป',
     lineStatusCheck: 'กำลังตรวจสอบสถานะ…', lineStatusOk: 'พร้อมใช้งาน', lineStatusPrep: 'กำลังเตรียมระบบ', lineStatusFail: 'ไม่สามารถเช็กสถานะได้',
@@ -800,6 +839,25 @@ export const T: Record<Lang, Dict> = {
     footDisc: 'Prototype · prices are real government data (data.go.th / BOT) with auto-refresh · areas without official data show seasonal estimates. Your reports stay on this device. Recommendations support decisions; they are not financial advice and not proof of live profit.',
     footCredit: 'Harvest Trend (รู้ทันราคา) · EEC-SDG Hackathon & Pitching 2026 · Track 5 Smart Agriculture & Food Security',
     regionAll: 'All',
+    navPrivacy: 'Privacy',
+    privacyTitle: 'Privacy Policy',
+    privacyUpdated: 'Last updated: 18 Aug 2026',
+    privacyIntro: 'Harvest Trend is a prototype built for the EEC-SDG Hackathon & Pitching 2026. This page describes exactly what the app collects, where it is stored, and your rights — no legal boilerplate beyond what the code actually does.',
+    privacyCollectTitle: 'What we collect',
+    privacyCollectLine: '• Your LINE user ID (sub) when you sign in with LINE Login — used only to link your watchlist to your account. We do not store your name, photo, or phone number.',
+    privacyCollectPush: '• Your push-notification subscription endpoint when you enable price alerts',
+    privacyCollectReport: '• Price reports you submit on the "Report" page (province/crop/price/note) — these are published as public data per the consent checkbox on that form. No GPS location is collected.',
+    privacyCollectLocal: '• App settings (province/crop/language) and your watchlist are stored primarily on your device (localStorage), even when signed out',
+    privacyStorageTitle: 'Where data is stored',
+    privacyStorageBody: 'When Supabase is configured, the data above is stored on Supabase servers in the Singapore region. Row Level Security (RLS) is enabled to restrict which rows can be written or read by whom.',
+    privacyRetentionTitle: 'Retention',
+    privacyRetentionBody: 'This is a hackathon prototype — there is no automated deletion policy in place today. To request deletion of your data, use the contact channel below.',
+    privacyRightsTitle: 'Your rights',
+    privacyRightsBody: 'You can clear on-device data any time via your browser settings, unsubscribe from push alerts in the app\'s settings, and request deletion of reports or LINE identifiers linked to your account from Supabase.',
+    privacyThirdPartyTitle: 'Third-party services used',
+    privacyThirdPartyBody: 'LINE (login / OA bot), Supabase (database), Vercel (hosting / serverless functions), and your browser\'s Web Push notification provider — each has its own privacy policy.',
+    privacyContactTitle: 'Contact',
+    privacyContactBody: 'For questions about your data, reach the team via the channels listed on the "About" page.',
     lineTitle: 'LINE Bot · gracia',
     lineSub: 'Check crop prices and get sell-timing advice inside LINE — no website to open, no app to install',
     lineStatusCheck: 'Checking status…', lineStatusOk: 'Live', lineStatusPrep: 'Preparing', lineStatusFail: 'Status unavailable',
