@@ -23,6 +23,15 @@ create index if not exists price_reports_user_id_idx on public.price_reports (us
 alter table public.push_subs force row level security;
 -- push_subs_user_id_idx already exists (migration 20260817020000)
 
+-- push_subs policies: restrict to authenticated only. The app signs clients in
+-- anonymously (supabase.auth.signInAnonymously → real auth.users rows with the
+-- `authenticated` role), so `to anon, authenticated` from migration 0200 grants
+-- the bare anon role nothing it can use (auth.uid() is NULL without a session) —
+-- but closing the grant is the hardening contract: anon cannot own push subs.
+alter policy "push_subs_select_own" on public.push_subs to authenticated;
+alter policy "push_subs_update_own" on public.push_subs to authenticated;
+alter policy "push_subs_delete_own" on public.push_subs to authenticated;
+
 -- 3) watchlists — LINE-sub keyed server sync (never client-read; RLS deny-all)
 alter table public.watchlists force row level security;
 -- line_sub is the primary key — already indexed
