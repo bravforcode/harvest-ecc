@@ -2,6 +2,7 @@
    Polls every 10s; anchors the seasonal model to official prices. */
 
 import { provById } from './data';
+import { fetchNabcNational } from './nabc-live';
 
 export interface LiveEntry {
   price: number;
@@ -31,6 +32,7 @@ class LiveDataImpl {
   }
 
   async refresh(): Promise<void> {
+    let serverOk = false;
     try {
       const res = await fetch('api/prices', { cache: 'no-store' });
       if (!res.ok) throw new Error('http ' + res.status);
@@ -43,9 +45,27 @@ class LiveDataImpl {
       this.updated = d.updated || new Date().toISOString();
       this._fails = 0;
       this.ok = true;
+      serverOk = true;
     } catch {
       this._fails += 1;
       if (this._fails >= 2 || !this.ok) this.ok = false;
+    }
+    /* NABC national farmgate — the server path is WAF-blocked from Vercel
+       (HTTP 403, verified 2026-08-18), but the API is CORS-open and serves
+       browser IPs, so the client fetches it directly as a fallback. Only
+       fills crops the server didn't already provide (server entries win). */
+    if (!serverOk || !Object.keys(this.map).some(k => k.endsWith('|*'))) {
+      try {
+        const nabc = await fetchNabcNational();
+        if (nabc.length) {
+          for (const e of nabc) {
+            const k = e.crop + '|' + e.prov;
+            if (!this.map[k]) this.map[k] = e;
+          }
+          this._fails = 0;
+          this.ok = true;
+        }
+      } catch { /* offline — keep model data */ }
     }
     this._fns.forEach(f => { try { f(); } catch { /* noop */ } });
   }
