@@ -154,7 +154,7 @@ module.exports = async function handler(req, res){
       date: row.date, updated: snap.updated, source: 'กรมอุตุนิยมวิทยา (TMD)'
     });
   }catch(e){
-    captureError(e, { route: 'weather', prov });
+    await captureError(e, { route: 'weather', prov });
     return res.status(502).json({ ok: false, error: e && e.message || String(e) });
   }
 };

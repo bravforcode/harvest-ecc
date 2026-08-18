@@ -582,7 +582,7 @@ module.exports = async function handler(req, res){
         await storeFollower(ev.source && ev.source.userId);
         if (ev.replyToken) await sendReply(ev.replyToken, [buildWelcomeReply('th')]);
       }
-    } catch (e) { captureError(e, { route: 'line-webhook' }); /* keep webhook alive; LINE retries nothing on 200 */ }
+    } catch (e) { await captureError(e, { route: 'line-webhook' }); /* keep webhook alive; LINE retries nothing on 200 */ }
   }
   return res.status(200).json({ ok: true });
 };

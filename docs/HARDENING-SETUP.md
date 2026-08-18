@@ -16,12 +16,12 @@ free on Vercel Hobby + Supabase Free.
 | Offline report outbox | `src/lib/outbox.ts` + `sw.ts` | IndexedDB queue + Background Sync + manual retry — no silent report loss in dead zones |
 | Push hygiene | `sw.ts` | `pushsubscriptionchange` re-subscribe relay + soft opt-in nudge on /watch |
 
-## 1. RLS — apply the migration
+## 1. RLS — apply the migration (see §5 below for migration list)
 
-Run `supabase/migrations/20260817060000_rls_hardening.sql` in the Supabase
-Dashboard → SQL Editor (idempotent, safe to re-run). It FORCEs RLS on
-`price_reports`, `push_subs`, `watchlists`, `analytics_events` and adds the
-policy-column index on `price_reports(user_id)`.
+Run the latest migration in the Supabase Dashboard → SQL Editor
+(idempotent, safe to re-run). It FORCEs RLS on `price_reports`, `push_subs`,
+`watchlists`, `analytics_events` and adds the policy-column index on
+`price_reports(user_id)`.
 
 > Service-role API calls still work after FORCE RLS — the service role has
 > BYPASSRLS. Only the *table owner* loses the implicit bypass, which is exactly

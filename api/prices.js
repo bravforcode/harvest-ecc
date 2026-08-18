@@ -562,7 +562,7 @@ module.exports = async function handler(req, res){
       prices
     });
   }catch(e){
-    captureError(e, { route: 'prices' });
+    await captureError(e, { route: 'prices' });
     return res.status(502).json({ ok: false, error: e.message });
   }
 };

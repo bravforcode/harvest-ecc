@@ -28,12 +28,15 @@ function getSentry() {
   }
 }
 
-/** Capture an exception to Sentry. No-op when SENTRY_DSN is unset. */
-function captureError(err, context) {
+/** Capture an exception to Sentry. No-op when SENTRY_DSN is unset.
+ *  Async: flushes before the serverless function tears down so the event
+ *  actually reaches Sentry (fire-and-forget would silently vanish). */
+async function captureError(err, context) {
   const Sentry = getSentry();
   if (!Sentry) return;
   try {
     Sentry.captureException(err, { extra: context });
+    await Sentry.flush(2000);
   } catch { /* never throw from error reporting */ }
 }
 

@@ -202,16 +202,11 @@ ok('recommend thresholds intact', eng.includes('score <= -1.5') && eng.includes(
 console.log('version stamp:');
 ok('Footer carries the v2 build stamp', readSrc('components/layout/Footer.tsx').includes('build v2'));
 
-console.log('vercel firewall rate limiting:');
+console.log('vercel config (rate limiting in Dashboard):');
 const vercel = JSON.parse(require('fs').readFileSync('vercel.json', 'utf8'));
-const rules = (vercel.firewall && vercel.firewall.rules) || [];
-ok('firewall has a rate-limit rule for /api/*', rules.some(r =>
-  JSON.stringify(r.action || {}).includes('rateLimit') &&
-  JSON.stringify(r.condition || {}).includes('/api/')
-));
-ok('firewall rate-limit window is 10s', rules.some(r =>
-  (r.action && r.action.rateLimit && r.action.rateLimit.window === '10s')
-));
+ok('vercel.json has SPA rewrite for client routes', vercel.rewrites && vercel.rewrites.some(r => r.destination === '/index.html'));
+ok('vercel.json has /api push-check cron', vercel.crons && vercel.crons.some(c => c.path === '/api/push-check'));
+ok('vercel.json has no unsupported firewall property (rate limiting via Dashboard)', !vercel.firewall);
 
 console.log('sentry wiring:');
 const pkg = JSON.parse(require('fs').readFileSync('package.json', 'utf8'));
