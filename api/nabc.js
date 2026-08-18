@@ -30,6 +30,8 @@
 */
 'use strict';
 
+const { captureError } = require('./_sentry.js');
+
 const NABC_BASE = 'https://agriapi.nabc.go.th/api';
 const NABC_TTL = 10 * 60 * 1000;   // weekly farmgate — 10 min is plenty
 const NABC_DEADLINE_MS = 4000;     // hard cap so a slow NABC can't blow the refresh
@@ -123,6 +125,7 @@ async function fetchNabc(){
     if(r.status === 'rejected') errors.push('nabc — ' + String(r.reason));
     else if(r.value) prices.push(r.value);
   }
+  if (errors.length) captureError(new Error('nabc partial failure: ' + errors.join(' | ')), { route: 'nabc', ok: prices.length, failed: errors.length });
   cache = { at: Date.now(), prices, errors };
   return prices;
 }
