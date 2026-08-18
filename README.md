@@ -13,7 +13,7 @@
 [![Tailwind CSS 4](https://img.shields.io/badge/Tailwind-4-38BDF8?logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 [![LINE OA](https://img.shields.io/badge/LINE%20OA-integrated-06C755?logo=line&logoColor=white)](https://line.me)
 [![Supabase](https://img.shields.io/badge/Supabase-sync-3ECF8E?logo=supabase&logoColor=white)](https://supabase.com)
-[![Tests](https://img.shields.io/badge/tests-421%20checks-4CAF50)](https://github.com/bravforcode/harvest-ecc/actions)
+[![Tests](https://img.shields.io/badge/tests-609%20checks-4CAF50)](https://github.com/bravforcode/harvest-ecc/actions)
 
 <img src="public/og-image.png" alt="Harvest Trend — รู้ทันราคา" width="640">
 
@@ -37,6 +37,8 @@
 | 📍 **แผนที่ราคา** | Heatmap ราคารายจังหวัด + ดูราคาใกล้เคียง |
 | 🧮 **เครื่องคำนวณต้นทุน** | คำนวณต้นทุน/กำไร ช่วยตัดสินใจขาย |
 | 📝 **รายงานราคาจากเกษตรกร** | เกษตรกรแชร์ราคาหน้าสวนจริง (ซิงก์ Supabase, ไม่เก็บ GPS) |
+| 🌦️ **สภาพอากาศจริงจาก TMD** | ดึงสถานีกรมอุตุนิยมวิทยารายจังหวัดแบบเรียลไทม์ (81 จังหวัด 1 request, cache 30 นาที) — ป้อนสัญญาณ Weather 15% |
+| 🌾 **ราคาหน้าสวน 2 แหล่งรัฐ** | ธปท. (BOT) + สมาคมผู้ค้าสินค้าเกษตร (NABC) รายสัปดาห์ ผ่าน `/api/nabc` — ข้อมูลรัฐ เชื่อถือได้ |
 | 🌐 **ไทย / อังกฤษ** | สลับภาษาได้ + ปรับขนาดตัวอักษร A− / A+ |
 | ♿ **เข้าถึงได้ทุกคน** | Skip-link, focus-visible, aria-live, prefers-reduced-motion, คอนทราสต์ ≥ 4.5:1 |
 
@@ -65,7 +67,7 @@
 | 📈 ราคา (Price momentum) | 40% | ราคาหน้าสวนจริงจาก ธปท. (BOT) ผ่าน `/api` |
 | 🌾 อุปทานตามฤดูกาล (Seasonal supply) | 25% | ปฏิทินฤดูกาลผลิต 25 พืช |
 | ⏰ จังหวะเก็บเกี่ยว (Harvest timing) | 20% | ระยะเวลาเก็บเกี่ยวต่อจังหวัด |
-| 🌦️ สภาพอากาศ (Weather) | 15% | ข้อมูลสภาพอากาศรายจังหวัด |
+| 🌦️ สภาพอากาศ (Weather) | 15% | สถานี TMD รายจังหวัดแบบเรียลไทม์ (ผ่าน `/api/weather`) |
 
 > ระบบเป็น **deterministic engine** — โค้ดล้วน ไม่มี AI มั่ว ตรวจสอบได้ทุกขั้นตอน
 
@@ -96,14 +98,17 @@ harvest-ecc/
 │   └── sw.ts               # Service Worker
 ├── api/                    # Vercel Serverless Functions
 │   ├── prices.js           # ราคาจริงจาก BOT (ธปท.) + data.go.th
-│   ├── line-webhook.js     # LINE OA Bot (flex reply)
+│   ├── weather.js          # TMD weather proxy (81 จังหวัด, cache 30 นาที)
+│   ├── nabc.js             # ราคาหน้าสวนรายสัปดาห์จาก NABC
+│   ├── line-webhook.js     # LINE OA Bot (flex reply, signature timing-safe)
 │   ├── line-login.js       # LINE Login
 │   ├── push.js             # Web Push (VAPID)
 │   ├── push-check.js       # Cron รายวัน ตรวจเกณฑ์ราคา
-│   └── watch-sync.js       # ซิงก์ watchlist กับ Supabase
+│   ├── watch-sync.js       # ซิงก์ watchlist กับ Supabase
+│   └── _sentry.js          # Sentry error monitoring (server)
 ├── supabase/               # schema + migrations
 ├── scripts/                # gen-vapid · set-rich-menu · fetch-costs
-├── tests/                  # 421 checks (prices · line-bot · ui-contract)
+├── tests/                  # 609 checks (9 ชุดเทส — ดูตาราง Testing)
 ├── docs/                   # SUPABASE-SETUP · LINE-LOGIN-SETUP · PUSH-SETUP
 └── public/                 # icons · og-image · sitemap · robots
 ```
@@ -124,7 +129,7 @@ npm run dev
 # build สำหรับ production
 npm run build
 
-# รันเทส (421 checks)
+# รันเทส (609 checks)
 npm test
 ```
 
@@ -132,7 +137,7 @@ npm test
 
 ## 🔐 ตัวแปรสภาพแวดล้อม (Environment Variables)
 
-สร้าง `.env` (ดู `.env.example` — ยังไม่มี ให้สร้างเองตามตาราง):
+สร้าง `.env` (คัดลอกจาก `.env.example` แล้วใส่ค่าจริง — ดูตารางด้านล่าง):
 
 | ตัวแปร | ใช้ที่ | จำเป็น? |
 |---|---|---|
@@ -144,9 +149,11 @@ npm test
 | `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | `api/push.js` | ไม่ |
 | `LINE_CHANNEL_SECRET` | `api/line-webhook.js` | ไม่ |
 | `LINE_CHANNEL_ACCESS_TOKEN` | `api/line-webhook.js` | ไม่ |
-| `LINE_LOGIN_CHANNEL_ID` / `LINE_LOGIN_CHANNEL_SECRET` | `api/line-login.js` | ไม่ |
+| `LINE_LOGIN_CLIENT_ID` / `LINE_LOGIN_CLIENT_SECRET` | `api/line-login.js` | ไม่ |
+| `TMD_KEY` | `api/weather.js` — สภาพอากาศจริงจากกรมอุตุนิยมวิทยา | ไม่ (ค่า demo ใช้ได้) |
+| `SENTRY_DSN` / `VITE_SENTRY_DSN` | Sentry error monitoring (server + client) | ไม่ |
 
-> 🔒 **หลักความปลอดภัย:** `SERVICE_ROLE_KEY` และ `VAPID_PRIVATE_KEY` ต้องอยู่ฝั่ง server เท่านั้น — RLS ของ Supabase คือแนวป้องกันหลัก
+> 🔒 **หลักความปลอดภัย:** `SERVICE_ROLE_KEY` และ `VAPID_PRIVATE_KEY` ต้องอยู่ฝั่ง server เท่านั้น — RLS ของ Supabase คือแนวป้องกันหลัก (policy `authenticated` เท่านั้น, บังคับ FORCE RLS) · LINE webhook signature ตรวจแบบ **timing-safe** (`crypto.timingSafeEqual`) · Vercel WAF rate-limit บน `/api/*` · error ทั้งหมดส่งเข้า **Sentry** เมื่อตั้ง DSN
 
 ---
 
@@ -200,6 +207,8 @@ vercel deploy --prod
 | Endpoint | หน้าที่ |
 |---|---|
 | `GET /api/prices?province=&crop=` | ราคาหน้าสวนจริงจาก BOT (ธปท.) + ข้อมูลจำลองที่ติดป้ายชัดเจน |
+| `GET /api/weather?province=` | สภาพอากาศจริงจาก TMD (81 จังหวัด, cache 30 นาที) |
+| `GET /api/nabc?crop=` | ราคาหน้าสวนรายสัปดาห์จาก NABC (สมาคมผู้ค้าสินค้าเกษตร) |
 | `POST /api/line-webhook` | LINE OA webhook — ตอบคำถามราคาแบบ flex |
 | `GET /api/line-login` | LINE Login OAuth flow |
 | `POST /api/push` | ส่ง Web Push notification |
@@ -217,14 +226,22 @@ npm test
 | ชุดเทส | จำนวน | ครอบคลุม |
 |---|---|---|
 | `tests/prices.test.js` | 35 checks | API ราคา · schema · ความปลอดภัย |
-| `tests/line-bot.test.js` | 30 tests | LINE webhook · flex reply · signature |
-| `tests/ui-contract.test.js` | 356 checks | 77 จังหวัด · 25 พืช · engine · UI contract |
+| `tests/nabc.test.js` | 16 checks | NABC farmgate · cache · fallback |
+| `tests/weather.test.js` | 14 checks | TMD proxy · unit normalization · cache |
+| `tests/line-bot.test.js` | 36 tests | LINE webhook · flex reply · signature timing-safe |
+| `tests/ui-contract.test.js` | 403 checks | 77 จังหวัด · 25 พืช · engine · UI contract · WAF · Sentry wiring |
+| `tests/rls.test.js` | 12 checks | RLS hardening contract (migrations) |
+| `tests/ckan-mirror.test.mjs` | 13 checks | CKAN mirror · probe script |
+| `tests/watch-sync.test.js` | 14 checks | watchlist sync contract |
+| `tests/push.test.js` | 66 checks | Web Push · VAPID · outbox · background sync |
 
 ---
 
 ## 📊 แหล่งข้อมูล (Data Sources)
 
 - **ราคาหน้าสวนจริง:** ตาราง ธปท. (BOT) ผ่าน `/api` — อัปเดตอัตโนมัติ
+- **ราคาหน้าสวนรายสัปดาห์:** สมาคมผู้ค้าสินค้าเกษตรแห่งประเทศไทย (NABC) ผ่าน `/api/nabc` — ราคากลางรายพืช (9/25 พืชไม่มีในรายงาน NABC — ระบบจะข้ามไปอย่างสุจริต)
+- **สภาพอากาศจริง:** สถานีกรมอุตุนิยมวิทยา (TMD) ผ่าน `/api/weather` — 81 จังหวัด 1 request, cache 30 นาที (proxy ฝั่ง server เพื่อหลบ CORS + key ไม่หลุด client)
 - **data.go.th (CKAN):** ถูกบล็อกจาก IP datacenter ของ Vercel — มี retry + UA rotation (ดู `api/prices.js`)
 - **ข้อมูลจำลอง:** ติดป้าย "ข้อมูลจำลอง" เสมอ — **ความซื่อสัตย์ต่อข้อมูลคือข้อกำหนดของผลิตภัณฑ์**
 - **ข่าว/บริบท:** doae.go.th · thairath.co.th · thaipbs.or.th · prachachat

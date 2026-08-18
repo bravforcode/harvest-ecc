@@ -128,3 +128,12 @@ No UI changes were made in this task. When ready:
    lat/lng submission.
 4. Consider a `photo_url` upload path (Supabase Storage + public bucket) — the
    column already exists.
+---
+
+## 9. RLS hardening (migration 0600)
+
+- **FORCE RLS** on price_reports, push_subs, watchlists, nalytics_events (server-enforced, cannot be disabled per-connection).
+- **push_subs policies restricted to uthenticated only** — the app signs in via signInAnonymously() (creates a real uth.users row), so anon access is a dead grant. Migration 0600 alters the three 0200 policies from 	o anon, authenticated to 	o authenticated.
+- **No client update/delete policies** on price_reports / watchlists / nalytics_events — server-managed tables (service-role writes only).
+- security_invoker = on documented — no views exist today, so no additional hardening needed.
+- Guarded by 	ests/rls.test.js (12 static checks on the migration files).
