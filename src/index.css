@@ -42,7 +42,7 @@ body {
   background: var(--color-ground);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 16px;
+  font-size: 1rem;
   line-height: 1.7;
   -webkit-font-smoothing: antialiased;
 }
@@ -136,9 +136,4 @@ button, a, select, input, textarea {
     transition-duration: .01ms !important;
     animation-duration: .01ms !important;
   }
-}
-
-/* ---------- font size scaling (A− / A+) ---------- */
-html[data-font-size] {
-  font-size: var(--fs, 16px);
 }

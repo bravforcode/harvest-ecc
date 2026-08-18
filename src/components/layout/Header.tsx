@@ -28,8 +28,8 @@ export function Header() {
             <BrandMark size={48} />
           </span>
           <span className="leading-tight">
-            <span className="block font-display text-[17px] font-extrabold tracking-[.2px]">Harvest Trend</span>
-            <span className="block text-[10px] uppercase tracking-[1.6px] text-moss">รู้ทันราคา</span>
+            <span className="block font-display text-[1.0625rem] font-extrabold tracking-[.2px]">Harvest Trend</span>
+            <span className="block text-[0.625rem] uppercase tracking-[1.6px] text-moss">รู้ทันราคา</span>
           </span>
         </Link>
 
@@ -39,25 +39,25 @@ export function Header() {
           <div className="flex overflow-hidden rounded-full border border-line bg-paper" role="group" aria-label={t.aFontSize}>
             <button
               type="button"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center text-moss transition-colors hover:bg-gold-soft"
+              className="flex h-12 w-12 cursor-pointer items-center justify-center text-moss transition-colors hover:bg-gold-soft active:bg-gold-soft"
               aria-label={t.aFontDown}
               onClick={() => setFontSize(fontSize - 1)}
             >
-              <Minus className="size-4" />
+              <Minus className="size-5" />
             </button>
             <button
               type="button"
-              className="flex h-9 w-9 cursor-pointer items-center justify-center text-moss transition-colors hover:bg-gold-soft"
+              className="flex h-12 w-12 cursor-pointer items-center justify-center text-moss transition-colors hover:bg-gold-soft active:bg-gold-soft"
               aria-label={t.aFontUp}
               onClick={() => setFontSize(fontSize + 1)}
             >
-              <Plus className="size-4" />
+              <Plus className="size-5" />
             </button>
           </div>
           <div className="flex overflow-hidden rounded-full border border-line bg-paper" role="group" aria-label="ภาษา / Language">
             <button
               type="button"
-              className={`h-9 cursor-pointer px-3 text-xs font-semibold transition-colors ${lang === 'th' ? 'bg-forest text-paper' : 'text-moss hover:bg-gold-soft'}`}
+              className={`h-12 cursor-pointer px-4 text-sm font-semibold transition-colors ${lang === 'th' ? 'bg-forest text-paper' : 'text-moss hover:bg-gold-soft'}`}
               aria-pressed={lang === 'th'}
               onClick={() => setLang('th')}
             >
@@ -65,7 +65,7 @@ export function Header() {
             </button>
             <button
               type="button"
-              className={`h-9 cursor-pointer px-3 text-xs font-semibold transition-colors ${lang === 'en' ? 'bg-forest text-paper' : 'text-moss hover:bg-gold-soft'}`}
+              className={`h-12 cursor-pointer px-4 text-sm font-semibold transition-colors ${lang === 'en' ? 'bg-forest text-paper' : 'text-moss hover:bg-gold-soft'}`}
               aria-pressed={lang === 'en'}
               onClick={() => setLang('en')}
             >
@@ -80,7 +80,7 @@ export function Header() {
               key={l.to}
               to={l.to}
               className={({ isActive }) =>
-                `rounded-full px-3.5 py-1.5 text-[13.5px] font-semibold no-underline transition-colors ${
+                `rounded-full px-4 py-2.5 text-[0.9375rem] font-semibold no-underline transition-colors ${
                   isActive ? 'bg-forest text-paper' : 'text-moss hover:bg-gold-soft'
                 }`
               }

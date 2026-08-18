@@ -106,11 +106,11 @@ export function PriceMapPage() {
     <div className="space-y-4 py-6">
       <section>
         <h1 className="font-display text-2xl font-extrabold">{t.mapTitle}</h1>
-        <p className="text-[13.5px] text-moss">{t.mapSub}</p>
+        <p className="text-[0.8438rem] text-moss">{t.mapSub}</p>
       </section>
 
       <div>
-        <p className="mb-1.5 block text-[13.5px] font-semibold text-ink">{t.mapCropLabel}</p>
+        <p className="mb-1.5 block text-[0.8438rem] font-semibold text-ink">{t.mapCropLabel}</p>
         <CropChips prov={app.prov} value={crop} onChange={setCrop} />
       </div>
 
@@ -118,14 +118,14 @@ export function PriceMapPage() {
         <button
           type="button"
           onClick={() => setMode('gov')}
-          className={`cursor-pointer rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors ${mode === 'gov' ? 'bg-forest text-paper' : 'border border-line bg-paper text-moss hover:bg-gold-soft'}`}
+          className={`flex min-h-11 cursor-pointer items-center rounded-full px-4 py-1.5 text-[0.8125rem] font-semibold transition-colors ${mode === 'gov' ? 'bg-forest text-paper' : 'border border-line bg-paper text-moss active:bg-gold-soft hover:bg-gold-soft'}`}
         >
           {t.hmGov}
         </button>
         <button
           type="button"
           onClick={() => setMode('farmers')}
-          className={`cursor-pointer rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors ${mode === 'farmers' ? 'bg-forest text-paper' : 'border border-line bg-paper text-moss hover:bg-gold-soft'}`}
+          className={`flex min-h-11 cursor-pointer items-center rounded-full px-4 py-1.5 text-[0.8125rem] font-semibold transition-colors ${mode === 'farmers' ? 'bg-forest text-paper' : 'border border-line bg-paper text-moss active:bg-gold-soft hover:bg-gold-soft'}`}
         >
           {t.hmFarmers}
         </button>
@@ -206,14 +206,14 @@ export function PriceMapPage() {
       </Card>
 
       {mode === 'farmers' && (
-        <p className="rounded-xl bg-ground px-4 py-3 text-[12px] leading-relaxed text-moss">
+        <p className="rounded-xl bg-ground px-4 py-3 text-[0.75rem] leading-relaxed text-moss">
           {reports && reports.length === 0 ? t.hmEmpty : t.hmNote}
         </p>
       )}
 
       {legend && (
         <div className="panel-paper flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-          <span className="text-[12.5px] font-bold text-moss">{t.statMin}: {fmtVal(min, c)}</span>
+          <span className="text-[0.7813rem] font-bold text-moss">{t.statMin}: {fmtVal(min, c)}</span>
           <div className="flex items-center gap-1">
             {legend.map(b => (
               <span
@@ -225,11 +225,11 @@ export function PriceMapPage() {
               />
             ))}
           </div>
-          <span className="text-[12.5px] font-bold text-moss">{t.statMax}: {fmtVal(max, c)}</span>
+          <span className="text-[0.7813rem] font-bold text-moss">{t.statMax}: {fmtVal(max, c)}</span>
         </div>
       )}
 
-      <p className="text-[12px] leading-relaxed text-moss">
+      <p className="text-[0.75rem] leading-relaxed text-moss">
         {t.mapTap} · {t.mapNote}
       </p>
     </div>

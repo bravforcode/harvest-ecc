@@ -64,11 +64,11 @@ export function CostCalcPage() {
     <div className="space-y-4 py-6">
       <section>
         <h1 className="font-display text-2xl font-extrabold">{t.costTitle}</h1>
-        <p className="text-[13.5px] text-moss">{t.costSub}</p>
+        <p className="text-[0.8438rem] text-moss">{t.costSub}</p>
       </section>
 
       <div>
-        <p className="mb-1.5 block text-[13.5px] font-semibold text-ink">{t.mapCropLabel}</p>
+        <p className="mb-1.5 block text-[0.8438rem] font-semibold text-ink">{t.mapCropLabel}</p>
         <CropChips prov={app.prov} value={crop} onChange={setCrop} />
       </div>
 
@@ -76,11 +76,11 @@ export function CostCalcPage() {
         <CardContent className="space-y-4 p-5">
           {official ? (
             <div className="rounded-xl border border-line bg-ground p-4">
-              <p className="text-[11px] font-bold uppercase tracking-[1px] text-moss">{t.costOfficial}</p>
+              <p className="text-[0.6875rem] font-bold uppercase tracking-[1px] text-moss">{t.costOfficial}</p>
               <p className="mt-1 text-2xl font-extrabold text-forest">
                 {fmtVal(official.value, c)} <span className="text-sm font-semibold text-moss">{official.unit}</span>
               </p>
-              <p className="mt-1 text-[12px] leading-relaxed text-moss">
+              <p className="mt-1 text-[0.75rem] leading-relaxed text-moss">
                 {t.costSource}:{' '}
                 <a className="underline decoration-dotted" href={'https://data.go.th/dataset/' + official.srcId} target="_blank" rel="noreferrer">
                   {official.srcTitle}
@@ -90,7 +90,7 @@ export function CostCalcPage() {
               </p>
             </div>
           ) : (
-            <p className="rounded-xl bg-ground px-4 py-4 text-[13.5px] leading-relaxed text-moss">{t.costNoData}</p>
+            <p className="rounded-xl bg-ground px-4 py-4 text-[0.8438rem] leading-relaxed text-moss">{t.costNoData}</p>
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -107,8 +107,8 @@ export function CostCalcPage() {
                 <div className="mb-1.5 flex items-center gap-2">
                   <Label className="block" htmlFor="cost-own">{t.costYourCost}</Label>
                   {official && official.perRai && (
-                    <label className="inline-flex cursor-pointer items-center gap-1.5 text-[12.5px] font-semibold text-moss">
-                      <input type="checkbox" checked={useOwn} onChange={e => setUseOwn(e.target.checked)} className="size-4 accent-gold" />
+                    <label className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 text-[0.7813rem] font-semibold text-moss">
+                      <input type="checkbox" checked={useOwn} onChange={e => setUseOwn(e.target.checked)} className="size-5 accent-gold" />
                       {t.costYourCost}
                     </label>
                   )}
@@ -118,7 +118,7 @@ export function CostCalcPage() {
                   placeholder="เช่น 15,000" className="max-w-56" />
               </div>
             ) : (
-              <p className="self-end pb-2 text-[12.5px] text-moss">
+              <p className="self-end pb-2 text-[0.7813rem] text-moss">
                 {t.costBreakEven} = {t.costCost} ÷ {t.costYield}
               </p>
             )}
@@ -127,16 +127,16 @@ export function CostCalcPage() {
           {breakEven !== null && breakEven > 0 && (
             <div className="grid gap-2 sm:grid-cols-3">
               <div className="rounded-xl border border-line bg-paper p-3">
-                <p className="text-[11px] font-bold uppercase tracking-[1px] text-moss">{t.costBreakEven}</p>
-                <p className="tabular text-lg font-extrabold text-ink">{fmtVal(breakEven, c)} <span className="text-[12px] font-semibold text-moss">{c.unit[lang]}</span></p>
+                <p className="text-[0.6875rem] font-bold uppercase tracking-[1px] text-moss">{t.costBreakEven}</p>
+                <p className="tabular text-lg font-extrabold text-ink">{fmtVal(breakEven, c)} <span className="text-[0.75rem] font-semibold text-moss">{c.unit[lang]}</span></p>
               </div>
               <div className="rounded-xl border border-line bg-paper p-3">
-                <p className="text-[11px] font-bold uppercase tracking-[1px] text-moss">{t.costCurrent}</p>
-                <p className="tabular text-lg font-extrabold text-ink">{fmtVal(current, c)} <span className="text-[12px] font-semibold text-moss">{c.unit[lang]}</span></p>
+                <p className="text-[0.6875rem] font-bold uppercase tracking-[1px] text-moss">{t.costCurrent}</p>
+                <p className="tabular text-lg font-extrabold text-ink">{fmtVal(current, c)} <span className="text-[0.75rem] font-semibold text-moss">{c.unit[lang]}</span></p>
               </div>
               {verdict && (
                 <div className={`rounded-xl border p-3 ${verdict === 'profit' ? 'border-leaf bg-leaf-tint' : verdict === 'loss' ? 'border-clay bg-clay-soft' : 'border-gold bg-gold-soft'}`}>
-                  <p className="text-[11px] font-bold uppercase tracking-[1px] text-moss">
+                  <p className="text-[0.6875rem] font-bold uppercase tracking-[1px] text-moss">
                     {verdict === 'profit' ? t.costProfit : verdict === 'loss' ? t.costLoss : t.costEven}
                   </p>
                   <p className={`tabular text-lg font-extrabold ${verdict === 'profit' ? 'text-forest' : verdict === 'loss' ? 'text-clay' : 'text-gold'}`}>
@@ -150,7 +150,7 @@ export function CostCalcPage() {
 
           {profitPerRai !== null && (
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line bg-paper px-4 py-3">
-              <span className="text-[13px] font-semibold text-moss">{p ? p.th : ''} · ต่อไร่:</span>
+              <span className="text-[0.8125rem] font-semibold text-moss">{p ? p.th : ''} · ต่อไร่:</span>
               <span className={`tabular text-lg font-extrabold ${profitPerRai >= 0 ? 'text-forest' : 'text-clay'}`}>
                 {profitPerRai >= 0 ? '+' : '−'}{fmtVal(Math.abs(profitPerRai), c)} บาท/ไร่
               </span>
@@ -159,7 +159,7 @@ export function CostCalcPage() {
         </CardContent>
       </Card>
 
-      <p className="text-[12px] leading-relaxed text-moss">{t.costCoverage}</p>
+      <p className="text-[0.75rem] leading-relaxed text-moss">{t.costCoverage}</p>
     </div>
   );
 }

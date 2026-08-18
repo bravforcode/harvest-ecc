@@ -106,11 +106,11 @@ export function ProvincePicker({ value, onChange }: Props) {
           onClick={() => setOpen(x => !x)}
           aria-expanded={open}
           aria-haspopup="listbox"
-          className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left transition-colors hover:border-gold hover:bg-gold-soft/40"
+          className="flex min-h-12 w-full cursor-pointer items-center gap-3 rounded-xl border border-line bg-paper px-4 py-3 text-left transition-colors hover:border-gold hover:bg-gold-soft/40 active:bg-gold-soft/60"
         >
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px] font-bold leading-tight">{sel.th}</span>
-            <span className="block truncate text-[11.5px] leading-tight text-moss">{sel.en}</span>
+            <span className="block truncate text-[0.9375rem] font-bold leading-tight">{sel.th}</span>
+            <span className="block truncate text-[0.7188rem] leading-tight text-moss">{sel.en}</span>
           </span>
           <ChevronDown className={`size-5 flex-none text-gold transition-transform duration-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
         </button>
@@ -159,7 +159,7 @@ export function ProvincePicker({ value, onChange }: Props) {
                     if (!list.length) return null;
                     return (
                       <div key={r} role="group" aria-label={REGIONS[r][lang]}>
-                        <h3 className="mb-1 text-[12px] font-bold uppercase tracking-[1.2px] text-moss">{REGIONS[r][lang]}</h3>
+                        <h3 className="mb-1 text-[0.75rem] font-bold uppercase tracking-[1.2px] text-moss">{REGIONS[r][lang]}</h3>
                         <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                           {list.map(p => {
                             const selP = p.id === value;
@@ -178,8 +178,8 @@ export function ProvincePicker({ value, onChange }: Props) {
                                 }`}
                               >
                                 <span className="min-w-0">
-                                  <span className="block truncate text-[14px] font-semibold leading-tight">{p.th}</span>
-                                  <span className={`block truncate text-[10.5px] leading-tight ${selP ? 'text-paper/70' : 'text-moss'}`}>{p.en}</span>
+                                  <span className="block truncate text-[0.875rem] font-semibold leading-tight">{p.th}</span>
+                                  <span className={`block truncate text-[0.6563rem] leading-tight ${selP ? 'text-paper/70' : 'text-moss'}`}>{p.en}</span>
                                 </span>
                                 {selP && <Check className="size-4 flex-none" aria-hidden="true" />}
                               </motion.button>
@@ -191,7 +191,7 @@ export function ProvincePicker({ value, onChange }: Props) {
                   })}
                 </motion.div>
               )}
-              <p className="mt-2.5 text-[12px] text-moss/80">{t.provCount.replace('{n}', String(PROVINCES.length))}</p>
+              <p className="mt-2.5 text-[0.75rem] text-moss/80">{t.provCount.replace('{n}', String(PROVINCES.length))}</p>
             </motion.div>
           )}
         </AnimatePresence>

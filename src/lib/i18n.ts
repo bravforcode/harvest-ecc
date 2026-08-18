@@ -111,9 +111,51 @@ export interface Dict {
   pushUnsupported: string;
   pushSaved: string;
   pushFail: string;
+  /* push subscriptions panel (per-user RLS) */
+  pushSubsTitle: string;
+  pushSubsSub: string;
+  pushSubsLoading: string;
+  pushSubsEmpty: string;
+  pushSubsEnable: string;
+  pushSubsThr: string;
+  pushSubsNoThr: string;
+  pushSubsThrAria: string;
+  pushSubsThrPh: string;
+  pushSubsSave: string;
+  pushSubsSaveAria: string;
+  pushSubsSaved: string;
+  pushSubsDeleted: string;
+  pushSubsFail: string;
+  pushSubsBadPrice: string;
+  pushSubsNoSession: string;
+  pushSubsNoCtx: string;
+  pushSubsLoadErr: string;
+  pushSubsLastSent: string;
+  pushSubsNeverSent: string;
+  pushSubsFreq: string;
+  pushSubsFreqDaily: string;
+  pushSubsFreqWeekly: string;
+  pushSubsFreqAria: string;
+  pushSubsFreqSaved: string;
   /* report sync (supabase) */
   repShared: string;
   repSyncFail: string;
+  /* offline outbox (farmer reports) */
+  outboxQueued: string;
+  outboxPending: string;
+  outboxRetry: string;
+  repRetried: string;
+  /* push soft opt-in nudge (watch page) */
+  pushNudgeTitle: string;
+  pushNudgeBody: string;
+  pushNudgeDismiss: string;
+  /* govt aid link-outs (about page) */
+  govTitle: string;
+  govSub: string;
+  gov1: string;
+  gov2: string;
+  gov3: string;
+  gov4: string;
   /* LINE login */
   llTitle: string;
   llSub: string;
@@ -193,6 +235,7 @@ export interface Dict {
   weatherWet: string;
   weatherNormal: string;
   weatherDry: string;
+  wxRealTag: string;
   recSell: string;
   recWait: string;
   recRecover: string;
@@ -422,7 +465,37 @@ export const T: Record<Lang, Dict> = {
     pushOn: 'เปิดการแจ้งเตือน', pushOff: 'ปิดการแจ้งเตือน',
     pushDenied: 'ถูกบล็อก — ไปเปิดในตั้งค่าเบราว์เซอร์', pushUnsupported: 'เบราว์เซอร์นี้ไม่รองรับ',
     pushSaved: 'ตั้งค่าสำเร็จ', pushFail: 'ตั้งค่าไม่สำเร็จ',
+    pushSubsTitle: 'การแจ้งเตือนราคาของฉัน', pushSubsSub: 'รายการแจ้งเตือนที่ผูกกับอุปกรณ์นี้ · แก้ไขเกณฑ์หรือลบได้เอง',
+    pushSubsLoading: 'กำลังโหลดการแจ้งเตือน…', pushSubsEmpty: 'ยังไม่มีการแจ้งเตือนบนอุปกรณ์นี้ — เปิดการแจ้งเตือนจากหน้าบอท LINE ก่อน',
+    pushSubsEnable: 'เปิดการแจ้งเตือน', pushSubsThr: 'เกณฑ์', pushSubsNoThr: 'ยังไม่ได้ตั้งเกณฑ์',
+    pushSubsThrAria: 'เกณฑ์ราคาใหม่', pushSubsThrPh: 'เช่น 120',
+    pushSubsSave: 'บันทึก', pushSubsSaveAria: 'บันทึกเกณฑ์ใหม่',
+    pushSubsSaved: 'บันทึกเกณฑ์แล้ว', pushSubsDeleted: 'ลบการแจ้งเตือนแล้ว',
+    pushSubsFail: 'ดำเนินการไม่สำเร็จ', pushSubsBadPrice: 'กรุณากรอกราคาที่ถูกต้อง',
+    pushSubsNoSession: 'ยังเชื่อมต่อระบบกลางไม่ได้ (เปิด Anonymous Sign-in ใน Supabase Dashboard) — แจ้งเตือนนี้จึงยังแสดงไม่ได้',
+    pushSubsNoCtx: 'ลงทะเบียนโดยไม่มีเกณฑ์ — ลบได้เท่านั้น',
+    pushSubsLoadErr: 'โหลดการแจ้งเตือนไม่สำเร็จ (อาจยังไม่ได้อัปเดตฐานข้อมูล) — ลองใหม่ภายหลัง',
+    pushSubsLastSent: 'แจ้งล่าสุดเมื่อ {t}',
+    pushSubsNeverSent: 'ยังไม่เคยแจ้งเตือน',
+    pushSubsFreq: 'แจ้งซ้ำ',
+    pushSubsFreqDaily: 'ทุกวัน',
+    pushSubsFreqWeekly: 'ทุกสัปดาห์',
+    pushSubsFreqAria: 'เลือกความถี่แจ้งซ้ำ',
+    pushSubsFreqSaved: 'บันทึกความถี่แล้ว',
     repShared: 'ส่งขึ้นระบบแล้ว — ราคาของคุณช่วยเพื่อนเกษตรกรทั่วประเทศ', repSyncFail: 'บันทึกในเครื่องแล้ว แต่ส่งขึ้นระบบไม่สำเร็จ',
+    outboxQueued: 'ออฟไลน์ — เก็บไว้ในคิวแล้ว จะส่งให้อัตโนมัติเมื่อกลับมามีสัญญาณ',
+    outboxPending: '{n} รายการรอส่ง',
+    outboxRetry: 'ลองส่งอีกครั้ง',
+    repRetried: 'ส่งรายงานที่ค้างไว้แล้ว — ขอบคุณครับ',
+    pushNudgeTitle: 'อยากได้การแจ้งเตือนราคาไหม?',
+    pushNudgeBody: 'เปิดการแจ้งเตือนเพื่อรับราคาพืชผลและเกณฑ์ราคาของคุณ แม้ไม่ได้เปิดแอป',
+    pushNudgeDismiss: 'ไม่เป็นไร',
+    govTitle: 'สิทธิและความช่วยเหลือจากภาครัฐ',
+    govSub: 'ลิงก์ไปยังบริการของรัฐที่เกษตรกรใช้ได้จริง (เปิดในแท็บใหม่)',
+    gov1: 'ทะเบียนเกษตรกร (e-Farmer) — กรมส่งเสริมการเกษตร',
+    gov2: 'Farmbook — บันทึกแปลงเกษตรและขอรับสิทธิ',
+    gov3: 'สำนักงานเศรษฐกิจการเกษตร (OAE) — สถิติราคาและผลผลิต',
+    gov4: 'สายด่วนกรมส่งเสริมการเกษตร 0 2561 4290',
     llTitle: 'เชื่อมบัญชี LINE', llSub: 'เชื่อมบัญชี LINE เพื่อซิงค์ watchlist + การตั้งค่าข้ามอุปกรณ์',
     llConnect: 'เชื่อมบัญชี LINE', llDisconnect: 'ยกเลิกการเชื่อม', llWelcome: 'สวัสดี {name}',
     llFail: 'เชื่อมไม่สำเร็จ', llExpired: 'ลิงก์หมดอายุแล้ว — ลองใหม่',
@@ -459,6 +532,7 @@ export const T: Record<Lang, Dict> = {
     harvestYes: 'อยู่ในช่วงเก็บเกี่ยว', harvestNo: 'นอกช่วงเก็บเกี่ยว', harvestAll: 'เก็บได้ตลอดปี',
     peakIn: 'พีคอีก {m} เดือน', peakNow: 'ถึงพีคในเดือนนี้',
     weatherWet: 'ฝนมาก ระวังคุณภาพ', weatherNormal: 'สภาพอากาศปกติ', weatherDry: 'แห้งดี เหมาะเก็บ',
+    wxRealTag: 'จริงจากกรมอุตุนิยมวิทยา',
     recSell: 'เก็บเกี่ยว / ขายตอนนี้', recWait: 'รอ 3–5 วัน', recRecover: 'ราคากำลังฟื้นตัว · รอผลแก่เต็มที่',
     confHigh: 'สูง', confMedHigh: 'ปานกลาง–สูง', confMed: 'ปานกลาง', confMedLow: 'ปานกลาง–ต่ำ',
     momUp: 'ราคา 5 สัปดาห์ล่าสุดขยับขึ้น', momDown: 'ราคา 5 สัปดาห์ล่าสุดลดลงต่อเนื่อง', momFlat: 'ราคา 5 สัปดาห์ล่าสุดทรงตัว',
@@ -615,7 +689,37 @@ export const T: Record<Lang, Dict> = {
     pushOn: 'Enable', pushOff: 'Disable',
     pushDenied: 'Blocked — enable in browser settings', pushUnsupported: 'Unsupported browser',
     pushSaved: 'Saved', pushFail: 'Failed',
+    pushSubsTitle: 'My price alerts', pushSubsSub: 'Alerts linked to this device · edit the threshold or remove any of them',
+    pushSubsLoading: 'Loading alerts…', pushSubsEmpty: 'No alerts on this device yet — enable notifications on the LINE Bot page first',
+    pushSubsEnable: 'Enable alerts', pushSubsThr: 'Target', pushSubsNoThr: 'No threshold set',
+    pushSubsThrAria: 'New target price', pushSubsThrPh: 'e.g. 120',
+    pushSubsSave: 'Save', pushSubsSaveAria: 'Save new threshold',
+    pushSubsSaved: 'Threshold saved', pushSubsDeleted: 'Alert removed',
+    pushSubsFail: 'Action failed', pushSubsBadPrice: 'Please enter a valid price',
+    pushSubsNoSession: 'Could not connect to the network (enable Anonymous Sign-in in the Supabase Dashboard) — your alerts can\'t be shown yet',
+    pushSubsNoCtx: 'Registered without a threshold — delete only',
+    pushSubsLoadErr: 'Could not load your alerts (the database may not be upgraded yet) — try again later',
+    pushSubsLastSent: 'Last alerted {t}',
+    pushSubsNeverSent: 'Not alerted yet',
+    pushSubsFreq: 'Re-alert',
+    pushSubsFreqDaily: 'Daily',
+    pushSubsFreqWeekly: 'Weekly',
+    pushSubsFreqAria: 'Re-alert frequency',
+    pushSubsFreqSaved: 'Frequency saved',
     repShared: 'Shared to the network — your price helps farmers nationwide', repSyncFail: 'Saved locally, but failed to sync',
+    outboxQueued: 'Offline — saved to the queue, will sync automatically when back online',
+    outboxPending: '{n} pending to send',
+    outboxRetry: 'Retry now',
+    repRetried: 'Pending reports sent — thank you!',
+    pushNudgeTitle: 'Want price alerts?',
+    pushNudgeBody: 'Turn on notifications to get crop prices and your target-price alerts even when the app is closed.',
+    pushNudgeDismiss: 'Not now',
+    govTitle: 'Government rights & support',
+    govSub: 'Links to real government services farmers can use (open in a new tab)',
+    gov1: 'Farmer registration (e-Farmer) — Dept. of Agricultural Extension',
+    gov2: 'Farmbook — plot records & benefit claims',
+    gov3: 'Office of Agricultural Economics (OAE) — price & output statistics',
+    gov4: 'DOAE hotline 0 2561 4290',
     llTitle: 'Connect LINE account', llSub: 'Link your LINE account to sync watchlist and settings across devices',
     llConnect: 'Connect LINE', llDisconnect: 'Disconnect', llWelcome: 'Hi {name}',
     llFail: 'Connection failed', llExpired: 'Link expired — try again',
@@ -652,6 +756,7 @@ export const T: Record<Lang, Dict> = {
     harvestYes: 'In harvest window', harvestNo: 'Outside harvest window', harvestAll: 'Harvestable year-round',
     peakIn: 'Peak in {m} months', peakNow: 'Peak this month',
     weatherWet: 'Wet · watch quality', weatherNormal: 'Normal weather', weatherDry: 'Dry · good for harvest',
+    wxRealTag: 'Live from Thai Met Dept',
     recSell: 'Harvest / sell now', recWait: 'Wait 3–5 days', recRecover: 'Price recovering · let fruit ripen',
     confHigh: 'High', confMedHigh: 'Moderate–High', confMed: 'Moderate', confMedLow: 'Moderate–Low',
     momUp: 'Prices have risen over the last 5 weeks', momDown: 'Prices kept falling over the last 5 weeks', momFlat: 'Prices were flat over the last 5 weeks',

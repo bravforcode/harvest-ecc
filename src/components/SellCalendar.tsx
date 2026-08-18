@@ -30,7 +30,7 @@ export function SellCalendar() {
       <CardHeader>
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <CardTitle>{t.sellTitle}</CardTitle>
-          <span className="text-[11px] font-semibold text-moss/70">{t.sellAll}</span>
+          <span className="text-[0.6875rem] font-semibold text-moss/70">{t.sellAll}</span>
         </div>
         <CardDescription>{t.sellSub}</CardDescription>
       </CardHeader>
@@ -47,13 +47,13 @@ export function SellCalendar() {
                     style={{ height: `${Math.round((f / maxF) * 100)}%` }}
                   />
                 </div>
-                <span className={`text-[10px] font-semibold ${isNow ? 'text-clay' : 'text-moss'}`}>{MONTHS[lang][i]}</span>
-                {isNow && <span className="rounded-full bg-clay px-1 text-[9px] font-bold text-paper">{t.sellNow}</span>}
+                <span className={`text-[0.625rem] font-semibold ${isNow ? 'text-clay' : 'text-moss'}`}>{MONTHS[lang][i]}</span>
+                {isNow && <span className="rounded-full bg-clay px-1 text-[0.5625rem] font-bold text-paper">{t.sellNow}</span>}
               </div>
             );
           })}
         </div>
-        <p className="mt-3 text-[12.5px] font-semibold text-forest">
+        <p className="mt-3 text-[0.7813rem] font-semibold text-forest">
           {t.sellPeak}: <span className="text-gold">{MONTHS[lang][best]}</span>
         </p>
       </CardContent>

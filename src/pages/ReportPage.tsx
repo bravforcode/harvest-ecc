@@ -1,13 +1,14 @@
 /* Harvest Trend · รู้ทันราคา — report the price you actually got (local, synced to Supabase when configured) */
-import { useState } from 'react';
-import { Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { CloudUpload, Trash2 } from 'lucide-react';
 import { cropById, provById } from '@/lib/data';
 import { CUR_WEEK, fmtVal, priceAt } from '@/lib/engine';
-import { isSupabaseReady, submitPriceReport } from '@/lib/supabase';
+import { isSupabaseReady } from '@/lib/supabase';
 import { trackEvent } from '@/lib/analytics';
 import { useApp } from '@/lib/app-context';
 import { T } from '@/lib/i18n';
 import { getReports, setReports, type ReportItem } from '@/lib/storage';
+import { enqueueReport, flushOutbox, pendingOutbox, registerOutboxSync } from '@/lib/outbox';
 import { ProvincePicker } from '@/components/ProvincePicker';
 import { CropChips } from '@/components/CropChips';
 import { Button } from '@/components/ui/button';
@@ -27,9 +28,29 @@ export function ReportPage() {
   const [note, setNote] = useState('');
   const [reps, setReps] = useState(getReports());
   const [showAll, setShowAll] = useState(false);
+  const [pending, setPending] = useState(0);
+  const [busy, setBusy] = useState(false);
   /* PDPA consent: only required when the report actually leaves this device
      (Supabase configured). Local-only submissions need no consent. */
   const [consent, setConsent] = useState(false);
+
+  /* offline outbox: refresh the pending badge + let Background Sync / the
+     online event / manual retry flush the queue */
+  const refreshPending = useCallback(() => {
+    void pendingOutbox().then(list => setPending(list.length));
+  }, []);
+
+  useEffect(() => {
+    refreshPending();
+    const off = registerOutboxSync();
+    const onMsg = (ev: MessageEvent) => {
+      if (ev.data && ev.data.type === 'rtp-outbox-flush') {
+        void (async () => { await flushOutbox(); refreshPending(); })();
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onMsg);
+    return () => { off(); navigator.serviceWorker?.removeEventListener('message', onMsg); };
+  }, [refreshPending]);
 
   const c = cropById(rCrop);
   const est = c ? priceAt(rCrop, rProv, CUR_WEEK) : 0;
@@ -49,19 +70,38 @@ export function ReportPage() {
     setNote('');
     /* consent is per-submission — reset so the next share requires a fresh opt-in */
     setConsent(false);
-    /* sync to the shared network when Supabase is configured (env-gated);
-       otherwise keep the local-only behavior and say so */
     if (isSupabaseReady) {
-      const r = await submitPriceReport({
-        crop: rCrop, province: rProv, price: v,
+      /* offline write queue: every report is enqueued (idempotent keyed on its
+         timestamp) so a rural dead-zone never silently drops a submission;
+         then flush immediately when online, else it waits for the next
+         Background Sync / online event / manual retry. */
+      await enqueueReport({
+        id: item.date, crop: rCrop, province: rProv, price: v,
         unit: c ? c.unit.th : undefined, note: note.trim()
       });
-      /* analytics fires only when the report actually reached the network */
-      if (r.ok) trackEvent('/report', 'submit');
-      toast(r.ok ? t.repShared : t.repSyncFail, r.ok ? undefined : 'err');
+      if (!navigator.onLine) {
+        toast(t.outboxQueued);
+        refreshPending();
+        return;
+      }
+      setBusy(true);
+      const r = await flushOutbox();
+      setBusy(false);
+      refreshPending();
+      /* analytics fires only when at least one report actually reached the network */
+      if (r.sent > 0) trackEvent('/report', 'submit');
+      toast(r.failed > 0 ? t.repSyncFail : t.repShared, r.failed > 0 ? 'err' : undefined);
     } else {
       toast(t.repSaved);
     }
+  };
+
+  const retry = async () => {
+    setBusy(true);
+    const r = await flushOutbox();
+    setBusy(false);
+    refreshPending();
+    toast(r.failed > 0 ? t.repSyncFail : t.repRetried, r.failed > 0 ? 'err' : undefined);
   };
 
   const remove = (i: number) => {
@@ -76,8 +116,20 @@ export function ReportPage() {
     <div className="space-y-6 py-6">
       <section>
         <h1 className="font-display text-2xl font-extrabold">{t.reportTitle}</h1>
-        <p className="text-[13.5px] text-moss">{t.reportSub}</p>
+        <p className="text-[0.8438rem] text-moss">{t.reportSub}</p>
       </section>
+
+      {isSupabaseReady && pending > 0 && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gold/50 bg-gold-soft px-4 py-3">
+          <CloudUpload className="size-5 flex-none text-gold" aria-hidden="true" />
+          <span className="min-w-0 flex-1 text-[0.8438rem] font-semibold text-ink">
+            {t.outboxPending.replace('{n}', String(pending))}
+          </span>
+          <Button variant="gold" size="sm" onClick={retry} disabled={busy}>
+            {t.outboxRetry}
+          </Button>
+        </div>
+      )}
 
       <Card>
         <CardContent className="space-y-4 p-5">
@@ -120,15 +172,15 @@ export function ReportPage() {
                 type="checkbox"
                 checked={consent}
                 onChange={e => setConsent(e.target.checked)}
-                className="mt-0.5 size-4 flex-none accent-[#B8860B]"
+                className="mt-0.5 size-5 flex-none accent-[#B8860B]"
                 aria-describedby="rep-consent-note"
               />
-              <span id="rep-consent-note" className="text-[12.5px] leading-relaxed text-moss">
+              <span id="rep-consent-note" className="text-[0.7813rem] leading-relaxed text-moss">
                 {t.repConsentLabel}
               </span>
             </label>
           )}
-          <Button variant="gold" onClick={submit} disabled={isSupabaseReady && !consent}>{t.fSubmit}</Button>
+          <Button variant="gold" onClick={submit} disabled={(isSupabaseReady && !consent) || busy}>{t.fSubmit}</Button>
         </CardContent>
       </Card>
 
@@ -139,7 +191,7 @@ export function ReportPage() {
         </CardHeader>
         <CardContent>
           {reps.length === 0 ? (
-            <p className="rounded-xl bg-ground px-4 py-6 text-center text-[13.5px] text-moss">{t.repEmpty}</p>
+            <p className="rounded-xl bg-ground px-4 py-6 text-center text-[0.8438rem] text-moss">{t.repEmpty}</p>
           ) : (
             <>
               <ul className="space-y-2">
@@ -149,10 +201,10 @@ export function ReportPage() {
                   return (
                     <li key={i} className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-paper px-4 py-2.5">
                       <div className="min-w-0 flex-1">
-                        <p className="text-[14px] font-bold">
+                        <p className="text-[0.875rem] font-bold">
                           {p ? p[lang] : r.p} · {c ? c[lang] : r.c}
                         </p>
-                        <p className="text-[12px] text-moss">
+                        <p className="text-[0.75rem] text-moss">
                           {d.toLocaleDateString(lang === 'th' ? 'th-TH' : 'en-GB')}
                           {r.note ? ' · ' + r.note : ''}
                         </p>

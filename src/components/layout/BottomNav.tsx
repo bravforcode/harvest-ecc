@@ -27,15 +27,15 @@ export function BottomNav() {
             key={to}
             to={to}
             className={({ isActive }) =>
-              `flex min-h-14 flex-col items-center justify-center gap-0.5 no-underline transition-colors ${
+              `flex min-h-16 flex-col items-center justify-center gap-1 no-underline transition-colors active:bg-gold-soft/50 ${
                 isActive ? 'text-forest' : 'text-moss/70'
               }`
             }
           >
             {({ isActive }) => (
               <>
-                <Icon className={`size-5 ${isActive ? 'text-gold' : ''}`} strokeWidth={isActive ? 2.4 : 2} />
-                <span className={`text-[10.5px] font-semibold ${isActive ? 'text-forest' : ''}`}>{t[key]}</span>
+                <Icon className={`size-6 ${isActive ? 'text-gold' : ''}`} strokeWidth={isActive ? 2.4 : 2} />
+                <span className={`text-[0.75rem] font-semibold ${isActive ? 'text-forest' : ''}`}>{t[key]}</span>
               </>
             )}
           </NavLink>

@@ -117,7 +117,7 @@ export function LinePage() {
       <section className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t.lineTitle}</h1>
-          <p className="text-[13.5px] text-moss">{t.lineSub}</p>
+          <p className="text-[0.8438rem] text-moss">{t.lineSub}</p>
         </div>
         {statusBadge}
       </section>
@@ -134,7 +134,7 @@ export function LinePage() {
               {msgs.map((m, i) => (
                 <div key={i} className={`flex ${m.from === 'user' ? 'justify-end' : 'justify-start'}`}>
                   <div
-                    className={`max-w-[80%] whitespace-pre-line rounded-2xl px-3.5 py-2 text-[13.5px] leading-relaxed ${
+                    className={`max-w-[80%] whitespace-pre-line rounded-2xl px-3.5 py-2 text-[0.8438rem] leading-relaxed ${
                       m.from === 'user' ? 'rounded-br-sm bg-forest text-paper' : 'rounded-bl-sm bg-paper text-ink'
                     }`}
                   >
@@ -144,7 +144,7 @@ export function LinePage() {
               ))}
               {typing && (
                 <div className="flex justify-start">
-                  <div className="rounded-2xl rounded-bl-sm bg-paper px-3.5 py-2 text-[13px] text-moss">{t.typing}</div>
+                  <div className="rounded-2xl rounded-bl-sm bg-paper px-3.5 py-2 text-[0.8125rem] text-moss">{t.typing}</div>
                 </div>
               )}
               <div ref={endRef} />
@@ -155,7 +155,7 @@ export function LinePage() {
                   key={ch}
                   type="button"
                   onClick={() => send(ch)}
-                  className="cursor-pointer rounded-full border border-line bg-ground px-3 py-1 text-[12px] font-semibold text-moss hover:border-gold hover:text-ink"
+                  className="flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-ground px-3 py-1 text-[0.75rem] font-semibold text-moss active:border-gold active:text-ink hover:border-gold hover:text-ink"
                 >
                   {ch}
                 </button>
@@ -197,11 +197,11 @@ export function LinePage() {
               {qrUrl ? (
                 <img src={qrUrl} alt={t.qrAlt.replace('{id}', '@441sptre')} width={128} height={128} className="size-32 rounded-lg" />
               ) : (
-                <div className="grid size-32 place-items-center"><p className="text-[11px] text-moss">{t.qrGen}</p></div>
+                <div className="grid size-32 place-items-center"><p className="text-[0.6875rem] text-moss">{t.qrGen}</p></div>
               )}
-              <p className="text-[12px] font-bold text-moss">@441sptre</p>
+              <p className="text-[0.75rem] font-bold text-moss">@441sptre</p>
             </div>
-            <ol className="min-w-0 flex-1 space-y-2 text-[13.5px] leading-relaxed">
+            <ol className="min-w-0 flex-1 space-y-2 text-[0.8438rem] leading-relaxed">
               <li>{rich(t.step1)}</li>
               <li>{rich(t.step2)}</li>
               <li>{rich(t.step3)}</li>
@@ -220,7 +220,7 @@ export function LinePage() {
         </CardHeader>
         <CardContent>
           <div className="overflow-x-auto rounded-xl border border-line">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[0.8125rem]">
               <thead className="bg-ground text-left">
                 <tr>
                   <th className="px-3 py-2 font-bold">{t.cmdHead1}</th>
@@ -236,14 +236,14 @@ export function LinePage() {
                   ['ช่วย', t.cmd5a]
                 ].map(([cmd, desc]) => (
                   <tr key={cmd} className="border-t border-line">
-                    <td className="px-3 py-2 font-mono text-[12.5px] font-semibold text-forest">{cmd}</td>
+                    <td className="px-3 py-2 font-mono text-[0.7813rem] font-semibold text-forest">{cmd}</td>
                     <td className="px-3 py-2 text-moss">{desc}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <p className="mt-2 text-[12.5px] text-moss/80">{t.cmdNote}</p>
+          <p className="mt-2 text-[0.7813rem] text-moss/80">{t.cmdNote}</p>
         </CardContent>
       </Card>
 
@@ -253,7 +253,7 @@ export function LinePage() {
           <CardTitle>{t.featTitle}</CardTitle>
         </CardHeader>
         <CardContent>
-          <ul className="space-y-2 text-[13.5px] leading-relaxed">
+          <ul className="space-y-2 text-[0.8438rem] leading-relaxed">
             {[t.feat1, t.feat2, t.feat3, t.feat4, t.feat5, t.feat6].map((f, i) => (
               <li key={i} className="flex gap-2">
                 <span className="mt-1 size-1.5 flex-none rounded-full bg-gold" aria-hidden="true" />
@@ -270,7 +270,7 @@ export function LinePage() {
           <CardTitle>{t.faqTitle}</CardTitle>
         </CardHeader>
         <CardContent>
-          <ul className="space-y-3 text-[13.5px] leading-relaxed">
+          <ul className="space-y-3 text-[0.8438rem] leading-relaxed">
             {[t.faq1, t.faq2, t.faq3].map((f, i) => (
               <li key={i} className="rounded-xl bg-ground px-4 py-3">{rich(f)}</li>
             ))}

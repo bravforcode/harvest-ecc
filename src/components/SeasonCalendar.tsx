@@ -37,20 +37,20 @@ export function SeasonCalendar({ crop, lang, t }: Props) {
                   style={{ height: `${h}%` }}
                 />
               </div>
-              <span className={`text-[10.5px] font-semibold ${isNow ? 'text-clay' : 'text-moss'}`}>
+              <span className={`text-[0.6563rem] font-semibold ${isNow ? 'text-clay' : 'text-moss'}`}>
                 {monthName(lang, m)}
               </span>
               {(inPeak(m) || inHarvest(m)) && (
-                <span className={`rounded-full px-1 text-[9px] font-bold ${inPeak(m) ? 'bg-gold text-paper' : 'bg-leaf text-paper'}`}>
+                <span className={`rounded-full px-1 text-[0.5625rem] font-bold ${inPeak(m) ? 'bg-gold text-paper' : 'bg-leaf text-paper'}`}>
                   {inPeak(m) ? t.peakTag : t.harvTag}
                 </span>
               )}
-              {isNow && <span className="rounded-full bg-clay px-1 text-[9px] font-bold text-paper">{t.seasonNow}</span>}
+              {isNow && <span className="rounded-full bg-clay px-1 text-[0.5625rem] font-bold text-paper">{t.seasonNow}</span>}
             </div>
           );
         })}
       </div>
-      <ul className="mt-3 space-y-1 text-[12px] text-moss">
+      <ul className="mt-3 space-y-1 text-[0.75rem] text-moss">
         <li className="flex items-center gap-2"><span className="size-3 rounded bg-leaf" aria-hidden="true" />{t.sLegH}</li>
         <li className="flex items-center gap-2"><span className="size-3 rounded bg-gold" aria-hidden="true" />{t.sLegP}</li>
         <li className="flex items-center gap-2"><span className="size-3 rounded bg-moss/25" aria-hidden="true" />{t.sLegV}</li>

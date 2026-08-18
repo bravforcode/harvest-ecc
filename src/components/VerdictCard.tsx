@@ -1,6 +1,6 @@
 /* Harvest Trend · รู้ทันราคา — the verdict card: price, recommendation, 4 signals,
    voice reader, share, watchlist toggle. Used on Home (full) and Watch compare (compact). */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bookmark, BookmarkCheck, ChevronDown, Share2, Volume2, VolumeX } from 'lucide-react';
 import { cropById, provById } from '@/lib/data';
@@ -11,6 +11,7 @@ import {
 import { useApp } from '@/lib/app-context';
 import { T } from '@/lib/i18n';
 import { speakThai, speechSupported, stopSpeaking } from '@/lib/speech';
+import { WeatherLive } from '@/lib/weather';
 import { inWatch, toggleWatch } from '@/lib/storage';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -40,6 +41,15 @@ export function VerdictCard({ prov, crop, grade, compact }: Props) {
   const [showWhy, setShowWhy] = useState(false);
   const [speaking, setSpeaking] = useState(false);
   const [, force] = useState(0);
+
+  /* real TMD weather: target the card's province (re-targets on change) and
+     re-render when the forecast arrives so the "จริงจาก TMD" tag appears */
+  useEffect(() => {
+    WeatherLive.start(state.prov);
+    const off = WeatherLive.onUpdate(() => force(x => x + 1));
+    return off;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state.prov]);
 
   if (!c || !p) return null;
   const sg = signalsFor(state.crop, state.prov, state.grade);
@@ -78,17 +88,17 @@ export function VerdictCard({ prov, crop, grade, compact }: Props) {
       val: sg.harvSt === 'all' ? t.harvestAll : sg.harvSt === 'yes' ? t.harvestYes : t.harvestNo,
       why: t.s3why
     },
-    { name: t.sig4n, val: t[('weather' + cap(sg.wxSt)) as keyof typeof t] as string, why: t.s4why }
+    { name: t.sig4n, val: (t[('weather' + cap(sg.wxSt)) as keyof typeof t] as string) + (sg.wxLive ? ' · ' + t.wxRealTag : ''), why: t.s4why }
   ];
 
   return (
     <Card className={compact ? '' : 'overflow-hidden'}>
       <CardContent className={compact ? 'p-4' : 'p-5'}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[12.5px] font-bold uppercase tracking-[1.4px] text-moss">
+          <p className="text-[0.7813rem] font-bold uppercase tracking-[1.4px] text-moss">
             {t.recKicker} · {fmtDate(lang, new Date())}
           </p>
-          <Badge variant={REC_BADGE[r.rec]} className="text-[13px]">
+          <Badge variant={REC_BADGE[r.rec]} className="text-[0.8125rem]">
             {t[REC_KEY[r.rec]]}
           </Badge>
         </div>
@@ -103,12 +113,12 @@ export function VerdictCard({ prov, crop, grade, compact }: Props) {
           <span className="pb-0.5 text-sm font-semibold text-moss">{c.unit[lang]}</span>
         </div>
 
-        <p className="mt-1.5 text-[13px] text-moss">
+        <p className="mt-1.5 text-[0.8125rem] text-moss">
           {t.confPrefix} <strong className="text-ink">{t[r.confKey]}</strong>
           {t.confSuffix}
         </p>
 
-        <p className="mt-2 text-[14px] leading-relaxed">
+        <p className="mt-2 text-[0.875rem] leading-relaxed">
           {t[BODY_KEY[r.rec]]} — {t[CLOSE_KEY[r.rec]]}
         </p>
 
@@ -116,8 +126,8 @@ export function VerdictCard({ prov, crop, grade, compact }: Props) {
           <div className="mt-4 grid gap-1.5 sm:grid-cols-2">
             {signals.map(s => (
               <div key={s.name} className="rounded-xl bg-ground px-3 py-2">
-                <p className="text-[11px] font-bold uppercase tracking-[1px] text-moss">{s.name}</p>
-                <p className="text-[13.5px] font-semibold">{s.val}</p>
+                <p className="text-[0.6875rem] font-bold uppercase tracking-[1px] text-moss">{s.name}</p>
+                <p className="text-[0.8438rem] font-semibold">{s.val}</p>
               </div>
             ))}
           </div>
@@ -129,7 +139,7 @@ export function VerdictCard({ prov, crop, grade, compact }: Props) {
               type="button"
               onClick={() => setShowWhy(x => !x)}
               aria-expanded={showWhy}
-              className="flex cursor-pointer items-center gap-1 text-[13px] font-semibold text-moss hover:text-forest"
+              className="flex cursor-pointer items-center gap-1 text-[0.8125rem] font-semibold text-moss hover:text-forest"
             >
               {t.recReasons}
               <ChevronDown className={`size-4 transition-transform ${showWhy ? 'rotate-180' : ''}`} aria-hidden="true" />
@@ -137,7 +147,7 @@ export function VerdictCard({ prov, crop, grade, compact }: Props) {
             {showWhy && (
               <ul className="mt-2 space-y-2">
                 {signals.map(s => (
-                  <li key={s.name} className="rounded-xl border border-line bg-paper px-3 py-2 text-[13px] leading-relaxed">
+                  <li key={s.name} className="rounded-xl border border-line bg-paper px-3 py-2 text-[0.8125rem] leading-relaxed">
                     <strong>{s.name}:</strong> {s.val} — {s.why}
                   </li>
                 ))}

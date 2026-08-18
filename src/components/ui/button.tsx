@@ -15,10 +15,10 @@ const buttonVariants = cva(
         soft: 'bg-leaf-tint text-forest hover:bg-leaf-tint/70',
       },
       size: {
-        default: 'h-11 px-5 py-2',
-        sm: 'h-9 rounded-lg px-3 text-[13px]',
-        lg: 'h-13 rounded-2xl px-7 text-base',
-        icon: 'h-11 w-11',
+        default: 'h-12 px-5 py-2 text-base',
+        sm: 'h-11 rounded-lg px-3.5 text-sm',
+        lg: 'h-14 rounded-2xl px-7 text-lg',
+        icon: 'h-12 w-12',
       },
     },
     defaultVariants: {

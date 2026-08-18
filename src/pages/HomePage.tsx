@@ -41,12 +41,12 @@ export function HomePage() {
     <div className="space-y-6 py-6">
       {/* hero */}
       <motion.section variants={heroVar} initial="hidden" animate="show" className="pt-4 text-center">
-        <motion.p variants={heroItem} transition={heroT} className="text-[12.5px] font-bold uppercase tracking-[2px] text-gold">{t.heroEyebrow}</motion.p>
+        <motion.p variants={heroItem} transition={heroT} className="text-[0.7813rem] font-bold uppercase tracking-[2px] text-gold">{t.heroEyebrow}</motion.p>
         <motion.h1 variants={heroItem} transition={heroT} className="mx-auto mt-2 max-w-2xl font-display text-3xl font-extrabold leading-tight sm:text-4xl">
           {t.heroTitle}
         </motion.h1>
-        <motion.p variants={heroItem} transition={heroT} className="mx-auto mt-3 max-w-xl text-[15px] leading-relaxed text-moss">{t.heroSub}</motion.p>
-        <motion.div variants={heroItem} transition={heroT} className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[13px] font-semibold text-moss">
+        <motion.p variants={heroItem} transition={heroT} className="mx-auto mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-moss">{t.heroSub}</motion.p>
+        <motion.div variants={heroItem} transition={heroT} className="mt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-[0.8125rem] font-semibold text-moss">
           <span><strong className="text-forest">77</strong> {t.heroStat1}</span>
           <span><strong className="text-forest">25</strong> {t.heroStat2}</span>
           <span><strong className="text-forest">4</strong> {t.heroStat3}</span>
@@ -73,13 +73,13 @@ export function HomePage() {
               <button
                 type="button"
                 onClick={() => { clearRecents(); force(x => x + 1); }}
-                className="flex cursor-pointer items-center gap-1 text-[12.5px] font-semibold text-moss hover:text-clay"
+                className="flex min-h-11 cursor-pointer items-center gap-1 px-1 text-[0.7813rem] font-semibold text-moss active:text-clay hover:text-clay"
               >
                 <X className="size-3.5" aria-hidden="true" />
                 {t.recentClear}
               </button>
             </div>
-            <p className="mt-0.5 text-[12.5px] text-moss">{t.recentSub}</p>
+            <p className="mt-0.5 text-[0.7813rem] text-moss">{t.recentSub}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {recents.map((r, i) => {
                 const p = provById(r.p), c = cropById(r.c);
@@ -89,7 +89,7 @@ export function HomePage() {
                     key={r.p + r.c + i}
                     type="button"
                     onClick={() => select(r.p, r.c)}
-                    className="cursor-pointer rounded-full border border-line bg-ground px-3.5 py-1.5 text-[13px] font-semibold text-ink transition-colors hover:border-gold hover:bg-gold-soft/60"
+                    className="flex min-h-11 cursor-pointer items-center rounded-full border border-line bg-ground px-3.5 py-1.5 text-[0.8125rem] font-semibold text-ink transition-colors active:bg-gold-soft/60 hover:border-gold hover:bg-gold-soft/60"
                   >
                     {p[lang]} · {c[lang]}
                   </button>
@@ -104,12 +104,12 @@ export function HomePage() {
       <div id="picker" className="scroll-mt-24 space-y-5">
         <div>
           <h2 className="font-display text-lg font-bold">{t.pickTitle}</h2>
-          <p className="text-[13px] text-moss">{t.pickSub}</p>
+          <p className="text-[0.8125rem] text-moss">{t.pickSub}</p>
         </div>
         <ProvincePicker value={prov} onChange={setProv} />
         <div>
           <h2 className="font-display text-lg font-bold">{t.cropTitle}</h2>
-          <p className="mb-3 text-[13px] text-moss">{t.cropSub}</p>
+          <p className="mb-3 text-[0.8125rem] text-moss">{t.cropSub}</p>
           <CropChips prov={prov} value={crop} onChange={setCrop} />
         </div>
       </div>
@@ -141,7 +141,7 @@ export function HomePage() {
             <span className="grid size-9 flex-none place-items-center rounded-full bg-gold-soft font-display text-sm font-extrabold text-gold">
               {i + 1}
             </span>
-            <p className="text-[14px] font-semibold leading-snug">{s}</p>
+            <p className="text-[0.875rem] font-semibold leading-snug">{s}</p>
           </div>
         ))}
       </section>

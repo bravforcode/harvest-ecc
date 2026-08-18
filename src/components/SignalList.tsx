@@ -19,7 +19,7 @@ export function SignalList({ sg, t }: Props) {
       val: sg.harvSt === 'all' ? t.harvestAll : sg.harvSt === 'yes' ? t.harvestYes : t.harvestNo,
       why: t.s3why
     },
-    { name: t.s4name, val: t[('weather' + cap(sg.wxSt)) as keyof typeof t], why: t.s4why }
+    { name: t.s4name, val: t[('weather' + cap(sg.wxSt)) as keyof typeof t] + (sg.wxLive ? ' · ' + t.wxRealTag : ''), why: t.s4why }
   ];
 
   return (
@@ -30,15 +30,15 @@ export function SignalList({ sg, t }: Props) {
             type="button"
             onClick={() => setOpen(open === i ? null : i)}
             aria-expanded={open === i}
-            className="flex w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left"
+            className="flex min-h-12 w-full cursor-pointer items-center justify-between gap-2 px-4 py-3 text-left active:bg-gold-soft/40"
           >
-            <span className="text-[14px] font-semibold">{r.name}</span>
+            <span className="text-[0.875rem] font-semibold">{r.name}</span>
             <span className="flex items-center gap-2">
-              <span className="text-[13px] text-moss">{r.val}</span>
+              <span className="text-[0.8125rem] text-moss">{r.val}</span>
               <ChevronDown className={`size-4 text-moss transition-transform ${open === i ? 'rotate-180' : ''}`} aria-hidden="true" />
             </span>
           </button>
-          {open === i && <p className="border-t border-line px-4 py-3 text-[13px] leading-relaxed text-moss">{r.why}</p>}
+          {open === i && <p className="border-t border-line px-4 py-3 text-[0.8125rem] leading-relaxed text-moss">{r.why}</p>}
         </div>
       ))}
     </div>

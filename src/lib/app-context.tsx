@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { getCfg, persistCfg, pushRecent } from './storage';
+import { WeatherLive } from './weather';
 import type { Lang } from './i18n';
 
 interface AppCtx {
@@ -19,12 +20,16 @@ interface AppCtx {
   toast: (msg: string, type?: 'ok' | 'err') => void;
 }
 
+const FONT_MIN = 16;
+const FONT_MAX = 26;
+const clampFontSize = (px: number) => Math.max(FONT_MIN, Math.min(FONT_MAX, px));
+
 const Ctx = createContext<AppCtx | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const cfg = useMemo(() => getCfg(), []);
   const [lang, setLangState] = useState<Lang>(cfg.lang === 'en' ? 'en' : 'th');
-  const [fontSize, setFontSizeState] = useState<number>(cfg.fontSize || 16);
+  const [fontSize, setFontSizeState] = useState<number>(clampFontSize(cfg.fontSize || 18));
   const [prov, setProvState] = useState<string>(cfg.prov || 'rayong');
   const [crop, setCropState] = useState<string>(cfg.crop || 'durian');
   const [grade, setGradeState] = useState<string>(cfg.grade || 'B');
@@ -42,13 +47,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
     persistCfg({ fontSize });
   }, [fontSize]);
 
+  /* real weather trigger — shared across every page (chart, map, watch,
+     report) so the 4th signal can show the TMD tag wherever it renders.
+     We also subscribe to onUpdate so the whole tree re-renders when the
+     forecast lands (pages like PriceChartPage render the weather tag via
+     SignalList but have no subscription of their own). VerdictCard keeps
+     its own onUpdate subscription for cards that target a different
+     province than the global one (watch-compare). */
+  const [, setWeatherTick] = useState(0);
+  useEffect(() => {
+    WeatherLive.start(prov);
+    return WeatherLive.onUpdate(() => setWeatherTick(x => x + 1));
+  }, [prov]);
+
   const setLang = useCallback((l: Lang) => {
     setLangState(l);
     persistCfg({ lang: l });
   }, []);
 
   const setFontSize = useCallback((px: number) => {
-    setFontSizeState(Math.max(13, Math.min(22, px)));
+    setFontSizeState(clampFontSize(px));
   }, []);
 
   const setProv = useCallback((p: string) => {

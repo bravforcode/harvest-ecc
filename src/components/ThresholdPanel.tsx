@@ -99,7 +99,7 @@ export function ThresholdPanel() {
         </form>
 
         {rows.length === 0 ? (
-          <p className="rounded-xl bg-ground px-4 py-5 text-center text-[13.5px] text-moss">{t.thrNone}</p>
+          <p className="rounded-xl bg-ground px-4 py-5 text-center text-[0.8438rem] text-moss">{t.thrNone}</p>
         ) : (
           <ul className="space-y-2">
             {rows.map(r => (
@@ -110,12 +110,12 @@ export function ThresholdPanel() {
                 }`}
               >
                 <div className="min-w-0 flex-1">
-                  <p className={`text-[14px] font-bold ${r.hit ? 'text-clay' : 'text-ink'}`}>
+                  <p className={`text-[0.875rem] font-bold ${r.hit ? 'text-clay' : 'text-ink'}`}>
                     {(r.hit ? t.thrHit : t.thrActive)
                       .replace('{crop}', r.c[app.lang])
                       .replace('{price}', fmtVal(r.x.price, r.c))}
                   </p>
-                  <p className="text-[12.5px] text-moss">
+                  <p className="text-[0.7813rem] text-moss">
                     {t.thrCurrent.replace('{price}', fmtVal(r.current, r.c) + ' ' + r.c.unit[app.lang])}
                   </p>
                 </div>

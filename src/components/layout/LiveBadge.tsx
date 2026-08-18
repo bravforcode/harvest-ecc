@@ -36,7 +36,7 @@ export function LiveBadge() {
       <div
         role="status"
         aria-live="polite"
-        className={`mt-3 flex w-fit max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-[12px] ${
+        className={`mt-3 flex w-fit max-w-full items-center gap-2 rounded-full border px-3.5 py-1.5 text-[0.75rem] ${
           live
             ? 'border-leaf/40 bg-leaf-tint text-forest'
             : fileMode
@@ -48,7 +48,7 @@ export function LiveBadge() {
         <span className="font-semibold">{title}</span>
         <span className="opacity-75">{meta}</span>
       </div>
-      <p className="mt-1.5 max-w-md text-center text-[11px] leading-snug text-moss/70">{t.freshWarn}</p>
+      <p className="mt-1.5 max-w-md text-center text-[0.6875rem] leading-snug text-moss/70">{t.freshWarn}</p>
     </div>
   );
 }

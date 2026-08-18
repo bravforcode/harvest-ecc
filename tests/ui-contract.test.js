@@ -176,9 +176,12 @@ Object.keys(used).forEach(k => {
 
 console.log('brand-mark grammar (single source):');
 const bm = readSrc('components/layout/BrandMark.tsx');
-ok('BrandMark.tsx keeps the leaf-circle SVG grammar', bm.includes('cx="12" cy="14.3" r="8.3"'));
-ok('BrandMark.tsx keeps the stem path', bm.includes('M12 11.6V4.5'));
-ok('BrandMark.tsx keeps the leaf fills', bm.includes('fill="#FFFDF6"'));
+/* brand mark is a PNG logo now (commit "logo" 5b5d630 swapped the inline
+   SVG for /brand-logo.png) — keep the single-source contract, updated to
+   the current implementation */
+ok('BrandMark.tsx renders the /brand-logo.png mark', bm.includes('src="/brand-logo.png"'));
+ok('BrandMark.tsx keeps the mark decorative (aria-hidden)', bm.includes('aria-hidden="true"'));
+ok('BrandMark.tsx sizes via the size prop', bm.includes('height={size}'));
 
 console.log('dataset contract:');
 const data = readSrc('lib/data.ts');

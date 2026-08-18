@@ -1,7 +1,7 @@
 /* Harvest Trend · รู้ทันราคา — watchlist + compare (up to 3 side by side) */
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Bell, X, Trash2 } from 'lucide-react';
 import { cropById, provById } from '@/lib/data';
 import { REC_KEY, fmtVal, recommend, signalsFor } from '@/lib/engine';
 import { useApp } from '@/lib/app-context';
@@ -9,6 +9,7 @@ import { T } from '@/lib/i18n';
 import { getWatch, setWatch } from '@/lib/storage';
 import { getLineSub, mergeWatch, pullWatchlist, syncWatch } from '@/lib/watch-sync';
 import { ThresholdPanel } from '@/components/ThresholdPanel';
+import { PushSubsPanel } from '@/components/PushSubsPanel';
 import { VerdictCard } from '@/components/VerdictCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -29,6 +30,43 @@ function Spark({ cropId, provId }: { cropId: string; provId: string }) {
     <svg viewBox="0 0 100 32" className="h-8 w-24" role="img" aria-label={t.tickerAria}>
       <polyline points={d} fill="none" stroke={up ? '#4A7A3D' : '#B6472E'} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/* push soft opt-in nudge: shown on /watch until dismissed (localStorage),
+   only when the browser can push at all. Reuses pushSubsEnable CTA → /line. */
+const NUDGE_KEY = 'rtp_push_nudge_dismissed';
+
+function PushNudge() {
+  const { lang } = useApp();
+  const t = T[lang];
+  const [show, setShow] = useState(() => {
+    try { return !localStorage.getItem(NUDGE_KEY); } catch { return false; }
+  });
+  if (!show || !('PushManager' in window)) return null;
+  const dismiss = () => {
+    try { localStorage.setItem(NUDGE_KEY, '1'); } catch { /* noop */ }
+    setShow(false);
+  };
+  return (
+    <div className="flex flex-wrap items-center gap-3 rounded-xl border border-gold/50 bg-gold-soft px-4 py-3">
+      <Bell className="size-5 flex-none text-gold" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <p className="text-[0.875rem] font-bold">{t.pushNudgeTitle}</p>
+        <p className="text-[0.7813rem] text-moss">{t.pushNudgeBody}</p>
+      </div>
+      <Link to="/line" className="inline-block">
+        <Button variant="gold" size="sm">{t.pushSubsEnable}</Button>
+      </Link>
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label={t.pushNudgeDismiss}
+        className="grid size-10 cursor-pointer place-items-center rounded-full border border-line bg-paper text-moss active:bg-gold-soft"
+      >
+        <X className="size-4" aria-hidden="true" />
+      </button>
+    </div>
   );
 }
 
@@ -77,13 +115,13 @@ export function WatchPage() {
     <div className="space-y-6 py-6">
       <section>
         <h1 className="font-display text-2xl font-extrabold">{t.watchTitle}</h1>
-        <p className="text-[13.5px] text-moss">{t.watchSub}</p>
+        <p className="text-[0.8438rem] text-moss">{t.watchSub}</p>
       </section>
 
       {list.length === 0 ? (
         <Card>
           <CardContent className="p-8 text-center">
-            <p className="text-[14px] text-moss">{t.watchEmpty}</p>
+            <p className="text-[0.875rem] text-moss">{t.watchEmpty}</p>
             <Link to="/" className="mt-4 inline-block">
               <Button variant="gold">{t.watchEmptyGo}</Button>
             </Link>
@@ -107,18 +145,18 @@ export function WatchPage() {
                     onClick={() => toggleCmp(p, c)}
                     aria-pressed={inCmp}
                     aria-label={t.cmpToggleAria}
-                    className={`grid size-9 flex-none cursor-pointer place-items-center rounded-full border-2 text-sm font-extrabold transition-colors ${
-                      inCmp ? 'border-gold bg-gold text-paper' : 'border-line bg-paper text-moss hover:border-gold'
+                    className={`grid size-11 flex-none cursor-pointer place-items-center rounded-full border-2 text-sm font-extrabold transition-colors ${
+                      inCmp ? 'border-gold bg-gold text-paper' : 'border-line bg-paper text-moss active:border-gold hover:border-gold'
                     }`}
                   >
                     {inCmp ? cmp.indexOf(k) + 1 : '+'}
                   </button>
                   <div className="min-w-0 flex-1">
-                    <p className="font-display text-[15px] font-bold leading-tight">
+                    <p className="font-display text-[0.9375rem] font-bold leading-tight">
                       {prov[lang]} · {crop[lang]}
                     </p>
                     <p className="tabular text-lg font-extrabold text-forest">
-                      {fmtVal(last, crop)} <span className="text-[12px] font-semibold text-moss">{crop.unit[lang]}</span>
+                      {fmtVal(last, crop)} <span className="text-[0.75rem] font-semibold text-moss">{crop.unit[lang]}</span>
                     </p>
                   </div>
                   <Spark cropId={c} provId={p} />
@@ -149,7 +187,7 @@ export function WatchPage() {
         </CardHeader>
         <CardContent>
           {cmp.length < 2 ? (
-            <p className="rounded-xl bg-ground px-4 py-6 text-center text-[13.5px] text-moss">{t.cmpEmpty}</p>
+            <p className="rounded-xl bg-ground px-4 py-6 text-center text-[0.8438rem] text-moss">{t.cmpEmpty}</p>
           ) : (
             <>
               <div className="mb-3 flex justify-end">
@@ -166,10 +204,16 @@ export function WatchPage() {
         </CardContent>
       </Card>
 
+      {/* push soft opt-in nudge (dismissible) */}
+      <PushNudge />
+
       {/* threshold alerts */}
       <ThresholdPanel />
 
-      <p className="text-[12.5px] text-moss/80">{t.watchLineNote}</p>
+      {/* my push subscriptions — read via per-user RLS (auth.uid() = user_id) */}
+      <PushSubsPanel />
+
+      <p className="text-[0.7813rem] text-moss/80">{t.watchLineNote}</p>
     </div>
   );
 }

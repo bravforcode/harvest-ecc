@@ -85,11 +85,11 @@ export function PriceChartPage() {
       {/* quick selects */}
       <section className="grid gap-3 sm:grid-cols-3" aria-label={t.aQcProv}>
         <label className="block">
-          <span className="mb-1 block text-[12.5px] font-bold text-moss">{t.fProv}</span>
+          <span className="mb-1 block text-[0.7813rem] font-bold text-moss">{t.fProv}</span>
           <select
             value={prov}
             onChange={e => setProv(e.target.value)}
-            className="h-12 w-full cursor-pointer rounded-xl border border-line bg-paper px-3 text-[14px] font-semibold"
+            className="h-12 w-full cursor-pointer rounded-xl border border-line bg-paper px-3 text-[0.875rem] font-semibold"
           >
             {REGION_ORDER.map(rg => (
               <optgroup key={rg} label={REGIONS[rg][lang]}>
@@ -101,11 +101,11 @@ export function PriceChartPage() {
           </select>
         </label>
         <label className="block">
-          <span className="mb-1 block text-[12.5px] font-bold text-moss">{t.fCrop}</span>
+          <span className="mb-1 block text-[0.7813rem] font-bold text-moss">{t.fCrop}</span>
           <select
             value={crop}
             onChange={e => setCrop(e.target.value)}
-            className="h-12 w-full cursor-pointer rounded-xl border border-line bg-paper px-3 text-[14px] font-semibold"
+            className="h-12 w-full cursor-pointer rounded-xl border border-line bg-paper px-3 text-[0.875rem] font-semibold"
           >
             {CROPS.map(x => (
               <option key={x.id} value={x.id}>{x.th}</option>
@@ -114,11 +114,11 @@ export function PriceChartPage() {
         </label>
         {c.grades ? (
           <label className="block">
-            <span className="mb-1 block text-[12.5px] font-bold text-moss">{t.aGrade}</span>
+            <span className="mb-1 block text-[0.7813rem] font-bold text-moss">{t.aGrade}</span>
             <select
               value={grade}
               onChange={e => setGrade(e.target.value)}
-              className="h-12 w-full cursor-pointer rounded-xl border border-line bg-paper px-3 text-[14px] font-semibold"
+              className="h-12 w-full cursor-pointer rounded-xl border border-line bg-paper px-3 text-[0.875rem] font-semibold"
             >
               {Object.keys(GRADES).map(g => (
                 <option key={g} value={g}>เกรด {g}</option>
@@ -150,7 +150,7 @@ export function PriceChartPage() {
               </Button>
             </div>
           </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-moss">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[0.75rem] text-moss">
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-5 bg-forest" aria-hidden="true" />{t.legAct}</span>
             <span className="flex items-center gap-1.5"><span className="h-0.5 w-5 border-t-2 border-dashed border-gold" aria-hidden="true" />{t.legFore}</span>
             <span className="flex items-center gap-1.5"><span className="size-3 rounded-sm bg-gold-soft" aria-hidden="true" />{t.legBand}</span>
@@ -158,7 +158,7 @@ export function PriceChartPage() {
         </CardHeader>
         <CardContent>
           <PriceChart crop={c} series={sg.series} t={t} />
-          <p className="mt-2 text-[12px] text-moss/80">{t.chartNote}</p>
+          <p className="mt-2 text-[0.75rem] text-moss/80">{t.chartNote}</p>
         </CardContent>
       </Card>
 
@@ -166,7 +166,7 @@ export function PriceChartPage() {
       <section className="grid grid-cols-2 gap-2 sm:grid-cols-5">
         {stats.map(s => (
           <div key={s.k} className="panel-paper p-3 text-center">
-            <p className="text-[11px] font-bold uppercase tracking-[1px] text-moss">{s.k}</p>
+            <p className="text-[0.6875rem] font-bold uppercase tracking-[1px] text-moss">{s.k}</p>
             <p className={`tabular mt-0.5 text-lg font-extrabold ${s.cls || 'text-ink'}`}>{s.v}</p>
           </div>
         ))}
@@ -207,7 +207,7 @@ export function PriceChartPage() {
         </CardHeader>
         <CardContent>
           <div className="max-h-80 overflow-y-auto rounded-xl border border-line">
-            <table className="w-full text-[13px]">
+            <table className="w-full text-[0.8125rem]">
               <thead className="sticky top-0 bg-ground text-left">
                 <tr>
                   <th className="px-3 py-2 font-bold">{t.tblWeek}</th>

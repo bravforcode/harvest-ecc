@@ -134,7 +134,7 @@ export function LineLogin() {
             {profile.picture && (
               <img src={profile.picture} alt="" className="size-10 flex-none rounded-full" width={40} height={40} />
             )}
-            <span className="min-w-0 flex-1 truncate text-[14px] font-bold">
+            <span className="min-w-0 flex-1 truncate text-[0.875rem] font-bold">
               {t.llWelcome.replace('{name}', profile.name || profile.sub)}
             </span>
             <Button variant="outline" size="sm" onClick={disconnect}>
